@@ -81,15 +81,34 @@ def build_models(settings: Settings) -> dict[str, Any]:
     return models
 
 
+def build_retriever(settings: Settings) -> tuple[Any, Any]:
+    """`QdrantRetriever` over an async Qdrant client, with OpenAI query embeddings."""
+    from langchain_openai import OpenAIEmbeddings
+    from qdrant_client import AsyncQdrantClient
+
+    from getnet_assistant.rag.retriever import QdrantRetriever
+
+    client = AsyncQdrantClient(url=settings.QDRANT_URL, timeout=10)
+    embeddings = OpenAIEmbeddings(
+        model=settings.EMBEDDING_MODEL, api_key=settings.openai_key(), max_retries=0
+    )
+    retriever = QdrantRetriever(
+        client, settings.QDRANT_COLLECTION, embeddings.aembed_query, top_k=settings.KB_TOP_K
+    )
+    return retriever, client
+
+
 def default_deps(settings: Settings) -> AppDeps:
+    retriever, qdrant = build_retriever(settings)
     return AppDeps(
         settings=settings,
         models=build_models(settings),
-        retriever=UnavailableRetriever(),
+        retriever=retriever,
         web_search=UnavailableWebSearch(),
         repository_for=HourlyRepository(settings.MOCK_DATA_PATH),
         clock=clock_now,
         graph=compiled_graph(),
+        qdrant=qdrant,
     )
 
 

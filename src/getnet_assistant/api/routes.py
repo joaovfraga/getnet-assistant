@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import inspect
 import secrets
 import time
 from datetime import UTC, datetime, timedelta
@@ -111,3 +112,41 @@ async def chat(body: ChatRequest, request: Request) -> JSONResponse:
 @router.get("/healthz", operation_id="healthz", summary="Liveness.")
 async def healthz() -> dict[str, str]:
     return {"status": "ok"}
+
+
+async def _maybe_await(value: Any) -> Any:
+    return await value if inspect.isawaitable(value) else value
+
+
+def _not_ready(reason: str) -> JSONResponse:
+    return JSONResponse(status_code=503, content={"status": "not_ready", "reason": reason})
+
+
+@router.get(
+    "/readyz",
+    operation_id="readyz",
+    summary="Readiness: Qdrant reachable and the collection exists and is not empty.",
+    responses={503: {"description": "Not ready."}},
+)
+async def readyz(request: Request) -> JSONResponse:
+    deps = request.app.state.deps
+    collection = deps.settings.QDRANT_COLLECTION
+    client = deps.qdrant
+    if client is None:
+        return _not_ready("qdrant_unreachable")
+    try:
+        exists = await asyncio.wait_for(
+            _maybe_await(client.collection_exists(collection)), timeout=5
+        )
+        if not exists:
+            return _not_ready("collection_missing")
+        count = await asyncio.wait_for(
+            _maybe_await(client.count(collection, exact=True)), timeout=5
+        )
+    except Exception:
+        return _not_ready("qdrant_unreachable")
+    if count.count <= 0:
+        return _not_ready("collection_empty")
+    return JSONResponse(
+        content={"status": "ready", "collection": collection, "points": count.count}
+    )

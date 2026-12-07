@@ -1,0 +1,128 @@
+# Knowledge-base sources (data-model.md §3, research.md §R3). Collected content is cached in
+# data/cache/ (git-ignored) and indexed into Qdrant; it is never committed.
+version: 1
+defaults:
+  delay_seconds: 1.0
+
+sources:
+  # Getnet Brazil product and service pages, plus every Get Ajuda article (one page per
+  # card-machine error code). wp-sitemap.xml redirects to this Yoast index; only the page
+  # sitemap is read (posts are blog articles).
+  - id: br_sitemap
+    kind: sitemap
+    url: https://site.getnet.com.br/sitemap_index.xml
+    sitemap: page-sitemap.xml
+    source_site: getnet_br
+    market: BR
+    lang: pt
+    include:
+      - /todas-as-maquininhas/
+      - /crediario/
+      - /pix/
+      - /link-de-pagamento/
+      - /pagamentos-pelo-whatsapp/
+      - /conta-digital/
+      - /emprestimos/
+      - /get-tap/
+      - /ecommerce/
+      - /loja-digital/
+      - /pagamentos-recorrentes/
+      - /split/
+      - /aluguel/
+      - /antifraude/
+      - /produtos-fisicos/
+      - /produtos-digitais/
+      - /taxas/
+      - /bandeiras/
+      - /cartoes-aceitos/
+      - /conversor-de-moedas/
+      - /ouvidoria/
+      - /central-de-ajuda/
+      - /get-ajuda-
+    exclude:
+      - /sucesso/
+      - -old/
+      - -hml
+      - /home-copy
+      - /santander-
+      - /fve-
+      - /lp-
+      - /ofertas
+      - /vivoempresas
+      - /downloads/
+      - /patrocinios
+      - /imprensa
+      - /carreira
+
+  # Help center: /duvidas/ and every category it links to (one chunk per FAQ item).
+  - id: br_help_center
+    kind: help_center
+    url: https://site.getnet.com.br/duvidas/
+    source_site: getnet_br
+    market: BR
+    lang: pt
+    exclude:
+      - /duvidas/pos-digital/ # linked but returns 404
+
+  # Card-machine manuals and the crediário folder (PDF). Default device passwords are removed
+  # before chunking (FR-012).
+  - id: manual_get_smart
+    kind: pdf
+    url: https://site.getnet.com.br/wp-content/uploads/2025/09/Manul-GetSmart.pdf
+    title: Manual Get Smart
+    products: [Get Smart]
+    source_site: getnet_br
+    market: BR
+    lang: pt
+  - id: manual_get_lite
+    kind: pdf
+    url: https://site.getnet.com.br/wp-content/uploads/2026/07/getnet_19_06-26_Manul_GetLite_V4-1.pdf
+    title: Manual Get Lite
+    products: [Get Lite]
+    source_site: getnet_br
+    market: BR
+    lang: pt
+  - id: manual_get_mini
+    kind: pdf
+    # The planning-input URL (2024/01/Manul_GetMini.pdf) returns 404; this one is linked from
+    # https://site.getnet.com.br/boas-vindas/manual-maquinas/
+    url: https://site.getnet.com.br/wp-content/uploads/2026/06/getnet_12_06-26_Manul_GetMini_V2.pdf
+    title: Manual Get Mini
+    products: [Get Mini]
+    source_site: getnet_br
+    market: BR
+    lang: pt
+  - id: manual_get_classica
+    kind: pdf
+    url: https://site.getnet.com.br/wp-content/uploads/2026/06/getnet_12_06-26_Manul_GetClassica_V2.pdf
+    title: Manual Get Clássica
+    products: [Get Clássica]
+    source_site: getnet_br
+    market: BR
+    lang: pt
+  - id: folder_crediario
+    kind: pdf
+    url: https://site.getnet.com.br/wp-content/uploads/2024/09/Folder_Credirio.pdf
+    title: Folder Crediário Getnet
+    products: [Crediário]
+    source_site: getnet_br
+    market: BR
+    lang: pt
+
+  # Getnet global (English).
+  - id: global_en
+    kind: pages
+    urls:
+      - https://www.getnet.net/en/
+      - https://www.getnet.net/en/our-solutions/in-person-payments
+      - https://www.getnet.net/en/our-solutions/online-payments
+      - https://www.getnet.net/en/our-solutions/omnichannel
+      - https://www.getnet.net/en/our-solutions/value-added-solutions
+      - https://www.getnet.net/en/our-solutions/agentic-commerce
+      - https://www.getnet.net/en/your-business/large-enterprises
+      - https://www.getnet.net/en/partners
+      - https://www.getnet.net/en/developers
+      - https://www.getnet.net/en/contact
+    source_site: getnet_global
+    market: global
+    lang: en
