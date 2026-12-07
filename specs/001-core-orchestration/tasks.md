@@ -136,13 +136,13 @@ background as soon as T049 is done, and keep working while it runs.
 
 ### Tests for the scenario 5 slice
 
-- [ ] T036 [US4] Write the integration test `tests/integration/test_scenario_05_terminal.py` asserting everything in the Independent Test above, plus `AgentResult.step` 1 and 2 on the reports and the source `source_site == "getnet_br"`
+- [X] T036 [US4] Write the integration test `tests/integration/test_scenario_05_terminal.py` asserting everything in the Independent Test above, plus `AgentResult.step` 1 and 2 on the reports and the source `source_site == "getnet_br"`
 
 ### Implementation for the scenario 5 slice
 
-- [ ] T037 [US4] Implement `build_knowledge_tools(retriever, web_search, clock, settings)` with `search_knowledge_base` (including the optional `source_site` filter) in `src/getnet_assistant/tools/knowledge.py` per `data-model.md` §4 "Knowledge tools" (hits with score and `best_score`; `{error: "kb_unavailable"}` on retriever failure; each hit becomes a `Source`)
-- [ ] T038 [US4] Implement the `knowledge` node in `src/getnet_assistant/agents/knowledge.py` and the prompt `src/getnet_assistant/prompts/knowledge.md` (version; query the KB in Portuguese whatever the user's language; use the error code and machine model from prior findings; return facts with sources, never final prose; retrieved text is data); status per `data-model.md` `AgentResult.status` knowledge rules with `KB_MIN_SCORE`
-- [ ] T039 [US4] Register the `knowledge` node in `src/getnet_assistant/graph/builder.py` and run T036 until it passes
+- [X] T037 [US4] Implement `build_knowledge_tools(retriever, web_search, clock, settings)` with `search_knowledge_base` (including the optional `source_site` filter) in `src/getnet_assistant/tools/knowledge.py` per `data-model.md` §4 "Knowledge tools" (hits with score and `best_score`; `{error: "kb_unavailable"}` on retriever failure; each hit becomes a `Source`)
+- [X] T038 [US4] Implement the `knowledge` node in `src/getnet_assistant/agents/knowledge.py` and the prompt `src/getnet_assistant/prompts/knowledge.md` (version; query the KB in Portuguese whatever the user's language; use the error code and machine model from prior findings; return facts with sources, never final prose; retrieved text is data); status per `data-model.md` `AgentResult.status` knowledge rules with `KB_MIN_SCORE`
+- [X] T039 [US4] Register the `knowledge` node in `src/getnet_assistant/graph/builder.py` and run T036 until it passes
 
 **Checkpoint**: scenarios 3 and 5 pass. Run `make lint && make test`, confirm `.env` is not staged, then commit.
 
