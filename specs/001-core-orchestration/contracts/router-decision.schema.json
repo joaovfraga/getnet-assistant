@@ -1,0 +1,103 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/getnet-assistant/specs/001-core-orchestration/router-decision.schema.json",
+  "title": "RouterDecision",
+  "description": "Structured output of the router node (strict mode: every property required, no extra properties, nullable fields via anyOf). Cross-field rules are enforced by the Pydantic validators, not by this schema: (1) action=execute => plan is an object and missing_information is null; (2) action=clarify => missing_information is a non-empty string and plan is null; (3) plan.steps has 1 or 2 steps, each with at least one agent, and no agent appears twice in the plan; (4) plan.tasks has exactly one task per agent present in plan.steps. A violation counts as invalid output: the router retries once, then the decision becomes clarify.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["action", "intent", "language", "reason", "plan", "missing_information"],
+  "properties": {
+    "action": {
+      "type": "string",
+      "enum": ["execute", "clarify"],
+      "description": "execute: run the plan. clarify: ask the user for missing information."
+    },
+    "intent": {
+      "type": "string",
+      "description": "Short snake_case label of the user's need, e.g. product_comparison, receivables_query, terminal_troubleshooting."
+    },
+    "language": {
+      "type": "string",
+      "enum": ["pt", "en", "es"],
+      "description": "Language of the user's message; the answer (or clarification) is written in it."
+    },
+    "reason": {
+      "type": "string",
+      "description": "One sentence explaining the choice of agents and steps. Never shown as the answer."
+    },
+    "plan": {
+      "anyOf": [{ "$ref": "#/$defs/RoutePlan" }, { "type": "null" }]
+    },
+    "missing_information": {
+      "anyOf": [{ "type": "string" }, { "type": "null" }],
+      "description": "What the user must provide before the request can be planned (clarify only)."
+    }
+  },
+  "$defs": {
+    "AgentName": {
+      "type": "string",
+      "enum": ["knowledge", "customer_support"],
+      "description": "Available specialists in spec 001. Spec 003 adds escalation."
+    },
+    "AgentTask": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["agent", "task", "required"],
+      "properties": {
+        "agent": { "$ref": "#/$defs/AgentName" },
+        "task": {
+          "type": "string",
+          "description": "Self-contained instruction for that agent. Step-2 tasks may refer to step-1 findings (e.g. 'look up the documented fix for the error code found')."
+        },
+        "required": {
+          "type": "boolean",
+          "description": "true: the answer cannot be given without this task. false: complementary."
+        }
+      }
+    },
+    "RoutePlan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["steps", "tasks"],
+      "properties": {
+        "steps": {
+          "type": "array",
+          "description": "1 or 2 sequential steps; agents inside a step run in parallel. A second step only when it needs the first step's findings.",
+          "items": {
+            "type": "array",
+            "items": { "$ref": "#/$defs/AgentName" }
+          }
+        },
+        "tasks": {
+          "type": "array",
+          "description": "Exactly one task per agent present in steps (a list, not a map, for strict structured output).",
+          "items": { "$ref": "#/$defs/AgentTask" }
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "action": "execute",
+      "intent": "terminal_troubleshooting",
+      "language": "en",
+      "reason": "The cause must be read from the merchant's terminal before the documented fix can be looked up.",
+      "plan": {
+        "steps": [["customer_support"], ["knowledge"]],
+        "tasks": [
+          { "agent": "customer_support", "task": "Read the status, connection, signal and recent error codes of the merchant's card machines.", "required": true },
+          { "agent": "knowledge", "task": "Find the documented meaning and fix for the error code found in step 1 for that machine model, including the Wi-Fi alternative if documented.", "required": true }
+        ]
+      },
+      "missing_information": null
+    },
+    {
+      "action": "clarify",
+      "intent": "unknown",
+      "language": "pt",
+      "reason": "The message does not say what the user needs.",
+      "plan": null,
+      "missing_information": "Which product, service or account topic the user needs help with."
+    }
+  ]
+}
