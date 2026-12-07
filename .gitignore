@@ -1,0 +1,30 @@
+# Secrets
+.env
+.env.*
+!.env.example
+
+# Claude Code machine-local settings
+.claude/settings.local.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+.pytest_cache/
+.ruff_cache/
+.mypy_cache/
+.coverage
+htmlcov/
+build/
+dist/
+*.egg-info/
+
+# Node (playground)
+node_modules/
+playground/dist/
+
+# Collected Getnet content: cached locally, never committed
+data/cache/
+
+# OS
+.DS_Store
