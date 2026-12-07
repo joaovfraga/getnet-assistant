@@ -189,7 +189,7 @@ background as soon as T049 is done, and keep working while it runs.
 
 ### Implementation for User Story 3
 
-- [ ] T054 [P] [US3] Write the multi-stage `Dockerfile` per research.md §R9 (uv 0.13.13, `uv sync --locked --no-dev`, non-root uid 10001, Python healthcheck on `/healthz`, default command uvicorn)
+- [ ] T054 [P] [US3] Write the multi-stage `Dockerfile` per research.md §R9 (uv 0.13.13, `uv sync --locked --no-dev`, non-root uid 10001, Python healthcheck on `/healthz`, default command uvicorn) and a `.dockerignore` that excludes `.env`, `.git/`, `.venv/`, `data/cache/`, `.claude/`, `.specify/`, `specs/` and Python caches, so keys never enter the image; secrets reach containers only at runtime through `env_file`
 - [ ] T055 [P] [US3] Write `docker-compose.yml` per research.md §R9: `qdrant` pinned `v1.20.3` with the bash `/readyz` healthcheck and `qdrant_data` volume; `ingest` (same image, `python -m getnet_assistant.rag.ingest`, `ingest_cache` volume at `/app/data/cache`, depends on healthy qdrant); `api` (port 8000, depends on `ingest` completed successfully); all read `.env` (FR-022)
 - [ ] T056 [US3] Write the start section of `README.md`: prerequisites, `cp .env.example .env`, `make up`, `make test`, `make lint`, endpoints, and the time-log table with the session start time
 - [ ] T057 [US3] Run quickstart.md V1 (healthz, readyz with points > 0; record in the README time log the minutes from `make up` to `/readyz` ready, for SC-005), V2 (re-ingest, same point count) and V3 for scenarios 1, 3 and 5; fix what fails
