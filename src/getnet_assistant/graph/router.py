@@ -1,0 +1,173 @@
+"""The router node: loads the merchant context, then asks the model for a `RouterDecision`.
+
+The model gets the decision's JSON schema in strict structured-output mode; the cross-field
+rules are checked here by the Pydantic validators. An invalid output is retried once with the
+validation error appended, then the decision falls back to a clarification (FR-007).
+"""
+
+from __future__ import annotations
+
+import re
+from typing import Any
+
+from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
+from pydantic import ValidationError
+
+from getnet_assistant.agents.customer_support import date_values
+from getnet_assistant.graph.context import RunContext
+from getnet_assistant.graph.limits import CallError, call_with_limits
+from getnet_assistant.graph.state import (
+    GraphState,
+    Language,
+    MerchantContext,
+    RouterDecision,
+    TokenUsage,
+    sum_usage,
+)
+from getnet_assistant.prompts import load_prompt
+
+ROUTER_SCHEMA: dict[str, Any] = RouterDecision.model_json_schema()
+MAX_ATTEMPTS = 2
+
+_STOPWORDS: dict[str, set[str]] = {
+    "pt": {
+        "não", "você", "minha", "meu", "minhas", "meus", "como", "quando", "vendas", "venda",
+        "é", "são", "está", "dinheiro", "ontem", "amanhã", "hoje", "posso", "preciso", "para",
+        "uma", "um", "do", "da", "dos", "das", "com", "por", "que", "qual", "quais", "quantas",
+        "maquininha", "conta", "receber", "ajuda", "obrigado", "olá", "oi", "também", "isso",
+    },
+    "en": {
+        "the", "my", "is", "are", "what", "when", "how", "can", "will", "do", "does", "i",
+        "you", "your", "of", "from", "with", "for", "to", "and", "money", "sales", "yesterday",
+        "tomorrow", "today", "machine", "card", "help", "please", "which", "many", "need",
+        "won't", "should", "difference", "between", "weather", "rate",
+    },
+    "es": {
+        "mi", "mis", "el", "los", "las", "qué", "cuándo", "cómo", "puedo", "dinero", "ventas",
+        "venta", "ayer", "mañana", "hoy", "cuántas", "cuotas", "necesito", "por", "para", "con",
+        "una", "un", "del", "es", "son", "está", "máquina", "tarjeta", "ayuda", "gracias",
+        "hola", "dividir", "cuenta", "recibir", "también", "pero",
+    },
+}  # fmt: skip
+_WORD = re.compile(r"[a-záàâãéêíóôõúüçñ¿¡']+", re.IGNORECASE)
+
+
+def guess_language(message: str) -> Language:
+    """Stopword vote between pt, en and es; `pt` when there is no signal or a tie with pt."""
+    words = [w.strip("'¿¡").lower() for w in _WORD.findall(message or "")]
+    if not words:
+        return "pt"
+    scores = {lang: sum(1 for w in words if w in stop) for lang, stop in _STOPWORDS.items()}
+    if any(ch in (message or "") for ch in "¿¡ñ"):
+        scores["es"] += 2
+    if any(ch in (message or "") for ch in "ãõç"):
+        scores["pt"] += 2
+    best = max(scores.values())
+    if best == 0:
+        return "pt"
+    for lang in ("pt", "en", "es"):
+        if scores[lang] == best:
+            return lang  # type: ignore[return-value]
+    return "pt"  # pragma: no cover
+
+
+def fallback_decision(message: str, reason: str = "router_output_invalid") -> RouterDecision:
+    return RouterDecision(
+        action="clarify",
+        intent="unknown",
+        language=guess_language(message),
+        reason=reason,
+        plan=None,
+        missing_information="what the user needs help with",
+    )
+
+
+def _merchant_summary(context: MerchantContext) -> str:
+    if not context.exists:
+        return "exists: false (no merchant account for this user_id)"
+    return f"exists: true; account_status: {context.account_status}; country: {context.country}"
+
+
+def _parse(output: Any) -> tuple[RouterDecision | None, str | None, str]:
+    """Returns (decision, error message, raw text)."""
+    raw_text = ""
+    parsed = output
+    if isinstance(output, dict) and "raw" in output:
+        raw = output.get("raw")
+        raw_text = (
+            raw.content if isinstance(raw, AIMessage) and isinstance(raw.content, str) else ""
+        )
+        if output.get("parsing_error") is not None:
+            return None, f"output is not valid JSON: {output['parsing_error']}", raw_text
+        parsed = output.get("parsed")
+    if parsed is None:
+        return None, "empty output", raw_text
+    try:
+        data = parsed.model_dump() if hasattr(parsed, "model_dump") else parsed
+        return RouterDecision.model_validate(data), None, raw_text
+    except ValidationError as exc:
+        details = "; ".join(
+            f"{'.'.join(str(p) for p in e['loc']) or 'decision'}: {e['msg']}" for e in exc.errors()
+        )
+        return None, details, raw_text
+
+
+async def router_node(state: GraphState, runtime) -> dict:
+    ctx: RunContext = runtime.context
+    message = state["message"]
+    try:
+        merchant_context = ctx.repository.get_context(ctx.user_id)
+    except Exception:
+        merchant_context = MerchantContext(exists=False)
+    usage: TokenUsage | None = None
+    decision: RouterDecision | None = None
+    reason = "router_output_invalid"
+    try:
+        prompt = load_prompt("router").render(
+            **date_values(state), merchant_context=_merchant_summary(merchant_context)
+        )
+        model = ctx.models["router"].with_structured_output(
+            ROUTER_SCHEMA, method="json_schema", strict=True, include_raw=True
+        )
+        messages: list[BaseMessage] = [
+            SystemMessage(content=prompt),
+            HumanMessage(content=message),
+        ]
+        for _ in range(MAX_ATTEMPTS):
+            try:
+                result = await call_with_limits(
+                    lambda msgs=list(messages): model.ainvoke(msgs),
+                    deadline=ctx.deadline,
+                    timeout=ctx.settings.REQUEST_TIMEOUT_SECONDS,
+                    retries=ctx.settings.MAX_RETRIES,
+                )
+            except CallError:
+                reason = "router_unavailable"
+                continue
+            output = result.value
+            raw = output.get("raw") if isinstance(output, dict) else None
+            if isinstance(raw, AIMessage):
+                usage = sum_usage(usage, TokenUsage.from_metadata(raw.usage_metadata))
+            decision, error, raw_text = _parse(output)
+            if decision is not None:
+                break
+            reason = "router_output_invalid"
+            messages.append(AIMessage(content=raw_text or "(invalid output)"))
+            messages.append(
+                HumanMessage(
+                    content=(
+                        "Your previous decision was invalid: "
+                        f"{error}. Return a corrected decision that follows every rule."
+                    )
+                )
+            )
+    except Exception:
+        decision = None
+    if decision is None:
+        decision = fallback_decision(message, reason)
+    return {
+        "merchant_context": merchant_context,
+        "decision": decision,
+        "router_usage": usage,
+        "step_index": 0,
+    }

@@ -1,0 +1,113 @@
+"""HTTP routes: POST /v1/chat, GET /healthz, GET /readyz."""
+
+from __future__ import annotations
+
+import asyncio
+import secrets
+import time
+from datetime import UTC, datetime, timedelta
+from typing import Any
+
+from fastapi import APIRouter, Request
+from fastapi.responses import JSONResponse
+
+from getnet_assistant.agents.personality import fallback_answer
+from getnet_assistant.api.errors import (
+    REQUEST_ID_HEADER,
+    TIMEOUT_MESSAGE,
+    error_response,
+    request_id_of,
+)
+from getnet_assistant.api.models import (
+    ChatRequest,
+    ChatResponse,
+    ErrorResponse,
+    build_chat_response,
+)
+from getnet_assistant.graph.context import RunContext
+
+router = APIRouter()
+
+OUTER_GUARD_EXTRA_SECONDS = 2.0
+
+_ERRORS: dict[int | str, dict[str, Any]] = {
+    422: {"model": ErrorResponse, "description": "Validation error."},
+    500: {"model": ErrorResponse, "description": "Internal failure."},
+    504: {"model": ErrorResponse, "description": "Request timeout with no fallback."},
+}
+
+
+@router.post(
+    "/v1/chat",
+    response_model=ChatResponse,
+    responses=_ERRORS,
+    operation_id="chat",
+    summary="Send a merchant message and receive the assistant's answer.",
+)
+async def chat(body: ChatRequest, request: Request) -> JSONResponse:
+    deps = request.app.state.deps
+    settings = deps.settings
+    request_id = request_id_of(request)
+    trace_id = secrets.token_hex(16)
+    started = time.perf_counter()
+    now = deps.clock()
+    deadline = datetime.now(UTC) + timedelta(seconds=settings.REQUEST_TIMEOUT_SECONDS)
+    context = RunContext(
+        settings=settings,
+        models=deps.models,
+        retriever=deps.retriever,
+        web_search=deps.web_search,
+        repository=deps.repository_for(now),
+        clock=deps.clock,
+        deadline=deadline,
+        user_id=body.user_id,
+    )
+    initial: dict[str, Any] = {
+        "request_id": request_id,
+        "user_id": body.user_id,
+        "message": body.message,
+        "now": now,
+        "decision": None,
+        "step_index": 0,
+        "findings": [],
+        "final_answer": None,
+        "answer_origin": None,
+        "router_usage": None,
+        "personality_usage": None,
+    }
+    last: dict[str, Any] | None = None
+    failure: BaseException | None = None
+    try:
+        async with asyncio.timeout(settings.REQUEST_TIMEOUT_SECONDS + OUTER_GUARD_EXTRA_SECONDS):
+            async for snapshot in deps.graph.astream(
+                initial, context=context, stream_mode="values"
+            ):
+                last = snapshot
+    except TimeoutError as exc:
+        failure = exc
+    except Exception as exc:  # a graph-level failure: fall back from the last snapshot
+        failure = exc
+
+    state = dict(last or {})
+    if not state.get("final_answer") and state.get("decision") is not None:
+        state["final_answer"] = fallback_answer(
+            state["decision"], list(state.get("findings") or [])
+        )
+        state["answer_origin"] = "fallback"
+    latency_ms = int((time.perf_counter() - started) * 1000)
+    try:
+        response = build_chat_response(state, request_id, trace_id, latency_ms)
+    except ValueError:
+        if isinstance(failure, TimeoutError):
+            return error_response(request_id, 504, "request_timeout", TIMEOUT_MESSAGE)
+        if failure is not None:
+            raise failure from None
+        raise
+    return JSONResponse(
+        content=response.model_dump(mode="json"), headers={REQUEST_ID_HEADER: request_id}
+    )
+
+
+@router.get("/healthz", operation_id="healthz", summary="Liveness.")
+async def healthz() -> dict[str, str]:
+    return {"status": "ok"}

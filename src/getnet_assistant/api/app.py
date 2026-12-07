@@ -1,0 +1,132 @@
+"""FastAPI application factory. Tests inject `AppDeps`; production builds them in the lifespan."""
+
+from __future__ import annotations
+
+import uuid
+from collections.abc import Callable, Mapping
+from contextlib import asynccontextmanager
+from dataclasses import dataclass
+from datetime import datetime
+from typing import Any
+
+from fastapi import FastAPI, Request
+
+from getnet_assistant.api.errors import REQUEST_ID_HEADER, register_error_handlers
+from getnet_assistant.api.routes import router
+from getnet_assistant.backend.json_repository import JsonMerchantRepository
+from getnet_assistant.backend.repository import MerchantRepository
+from getnet_assistant.clock import SAO_PAULO
+from getnet_assistant.clock import now as clock_now
+from getnet_assistant.config import Settings, get_settings
+from getnet_assistant.graph.builder import compiled_graph
+from getnet_assistant.rag.retriever import KbHit
+from getnet_assistant.tools.web import WebSearchResponse, WebSearchUnavailable
+
+NODES = ("router", "knowledge", "customer_support", "personality")
+
+
+@dataclass
+class AppDeps:
+    settings: Settings
+    models: Mapping[str, Any]
+    retriever: Any
+    web_search: Any
+    repository_for: Callable[[datetime], MerchantRepository]
+    clock: Callable[[], datetime]
+    graph: Any
+    qdrant: Any = None  # QdrantClient (or None when readiness cannot be checked)
+
+
+class UnavailableRetriever:
+    async def search(self, query: str, **_: Any) -> list[KbHit]:
+        raise ConnectionError("knowledge base not configured")
+
+
+class UnavailableWebSearch:
+    async def search(self, query: str) -> WebSearchResponse:
+        raise WebSearchUnavailable("web_search_unavailable")
+
+
+class HourlyRepository:
+    """Rebuilds the simulated data each hour so 'yesterday' and 'recent' stay relative to now."""
+
+    def __init__(self, path: str) -> None:
+        self._path = path
+        self._key: tuple | None = None
+        self._repo: JsonMerchantRepository | None = None
+
+    def __call__(self, now: datetime) -> MerchantRepository:
+        local = now.astimezone(SAO_PAULO)
+        key = (local.date(), local.hour)
+        if self._repo is None or key != self._key:
+            self._repo = JsonMerchantRepository(self._path, local.replace(minute=0, second=0))
+            self._key = key
+        return self._repo
+
+
+def build_models(settings: Settings) -> dict[str, Any]:
+    from langchain.chat_models import init_chat_model
+
+    models = {}
+    for node in NODES:
+        spec = settings.model_for(node)
+        kwargs: dict[str, Any] = {"max_retries": 0}
+        if spec.startswith("openai:"):
+            key = settings.openai_key()
+            if not key:
+                raise RuntimeError("OPENAI_API_KEY is required to run the API with OpenAI models")
+            kwargs["api_key"] = key
+            kwargs["reasoning_effort"] = settings.MODEL_REASONING_EFFORT
+        models[node] = init_chat_model(spec, **kwargs)
+    return models
+
+
+def default_deps(settings: Settings) -> AppDeps:
+    return AppDeps(
+        settings=settings,
+        models=build_models(settings),
+        retriever=UnavailableRetriever(),
+        web_search=UnavailableWebSearch(),
+        repository_for=HourlyRepository(settings.MOCK_DATA_PATH),
+        clock=clock_now,
+        graph=compiled_graph(),
+    )
+
+
+def create_app(deps: AppDeps | None = None) -> FastAPI:
+    @asynccontextmanager
+    async def lifespan(app: FastAPI):
+        if deps is None:
+            app.state.deps = default_deps(get_settings())
+        else:
+            app.state.deps = deps
+        yield
+
+    app = FastAPI(
+        title="Getnet Assistant API",
+        version="0.1.0",
+        description=(
+            "Multi-agent support assistant for Getnet merchants. `user_id` is a simulated "
+            "identity, not authentication."
+        ),
+        lifespan=lifespan,
+    )
+    if deps is not None:
+        app.state.deps = deps
+
+    @app.middleware("http")
+    async def request_id_middleware(request: Request, call_next):
+        request.state.request_id = str(uuid.uuid4())
+        response = await call_next(request)
+        response.headers[REQUEST_ID_HEADER] = request.state.request_id
+        return response
+
+    register_error_handlers(app)
+    app.include_router(router)
+    return app
+
+
+def __getattr__(name: str):  # `uvicorn getnet_assistant.api.app:app`
+    if name == "app":
+        return create_app()
+    raise AttributeError(name)

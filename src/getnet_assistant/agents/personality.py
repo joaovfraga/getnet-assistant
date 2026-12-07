@@ -1,0 +1,202 @@
+"""The personality node: the only writer (FR-018), with a deterministic fallback (FR-021)."""
+
+from __future__ import annotations
+
+from langchain_core.messages import HumanMessage, SystemMessage
+
+from getnet_assistant.agents.base import format_findings, wrap_untrusted
+from getnet_assistant.agents.customer_support import date_values
+from getnet_assistant.api.models import dedup_sources, ordered_findings
+from getnet_assistant.graph.context import RunContext
+from getnet_assistant.graph.limits import call_with_limits, seconds_left
+from getnet_assistant.graph.state import (
+    AgentResult,
+    GraphState,
+    Language,
+    RouterDecision,
+    TokenUsage,
+)
+from getnet_assistant.prompts import load_prompt
+
+LANGUAGE_NAMES = {"pt": "Brazilian Portuguese", "en": "English", "es": "Spanish"}
+CONTENT_LIMIT = 900
+
+NOTES = {
+    "kb_unavailable": (
+        "The Getnet knowledge base is temporarily unavailable: say that this information is "
+        "temporarily unavailable and suggest trying again later."
+    ),
+    "web_search_unavailable": (
+        "Live data could not be retrieved right now (web search unavailable): say so and do not "
+        "give any live value (no rate, forecast or price)."
+    ),
+    "merchant_not_found": (
+        "No merchant account was found for this user identifier: say that no account was found "
+        "for this identifier and give no account data."
+    ),
+    "not_found_in_kb": (
+        "The information was not found in Getnet's knowledge base: say it was not found and "
+        "point to Getnet's official channels."
+    ),
+    "no_specific_error": (
+        "No specific error code was found on the merchant's card machine: say that no specific "
+        "error was found."
+    ),
+}
+
+TEMPLATES: dict[str, dict[str, str]] = {
+    "pt": {
+        "clarify": (
+            "Olá! Para eu poder ajudar, você pode me contar com mais detalhes qual produto, "
+            "serviço ou assunto da sua conta Getnet você precisa?"
+        ),
+        "intro": "Não consegui redigir a resposta completa agora, mas isto é o que encontrei:",
+        "unchecked": "Não foi possível verificar: {task}",
+        "nothing": (
+            "No momento não consegui obter as informações necessárias. Por favor, tente "
+            "novamente em instantes ou fale com os canais oficiais de atendimento da Getnet."
+        ),
+        "sources": "Fontes:",
+    },
+    "en": {
+        "clarify": (
+            "Hi! So I can help, could you tell me which Getnet product, service or account "
+            "topic you need help with?"
+        ),
+        "intro": "I couldn't write the full answer right now, but here is what I found:",
+        "unchecked": "I could not check: {task}",
+        "nothing": (
+            "I couldn't retrieve the information needed right now. Please try again in a few "
+            "moments or contact Getnet's official service channels."
+        ),
+        "sources": "Sources:",
+    },
+    "es": {
+        "clarify": (
+            "¡Hola! Para poder ayudarte, ¿me puedes decir con qué producto, servicio o tema de "
+            "tu cuenta Getnet necesitas ayuda?"
+        ),
+        "intro": "No pude redactar la respuesta completa ahora, pero esto es lo que encontré:",
+        "unchecked": "No fue posible verificar: {task}",
+        "nothing": (
+            "En este momento no pude obtener la información necesaria. Por favor, inténtalo de "
+            "nuevo en unos instantes o contacta los canales oficiales de atención de Getnet."
+        ),
+        "sources": "Fuentes:",
+    },
+}
+
+
+def finding_notes(findings: list[AgentResult]) -> list[str]:
+    notes: list[str] = []
+    for result in findings:
+        if result.error in NOTES:
+            notes.append(NOTES[result.error])
+        elif result.agent == "knowledge" and result.error == "no_relevant_hits":
+            notes.append(NOTES["not_found_in_kb"])
+        elif result.error == "no_specific_error":
+            notes.append(NOTES["no_specific_error"])
+        elif result.status != "success":
+            notes.append(
+                f"The {result.agent.replace('_', ' ')} check was {result.status}: say what "
+                "could not be checked."
+            )
+    return list(dict.fromkeys(notes))
+
+
+def _task(decision: RouterDecision, agent: str) -> str:
+    if decision.plan is None:
+        return agent
+    return next((t.task for t in decision.plan.tasks if t.agent == agent), agent)
+
+
+def fallback_answer(decision: RouterDecision, findings: list[AgentResult]) -> str:
+    """A deterministic answer in the decision's language, built only from the findings."""
+    texts = TEMPLATES.get(decision.language, TEMPLATES["pt"])
+    if decision.action == "clarify":
+        return texts["clarify"]
+    lines: list[str] = []
+    useful = False
+    for result in ordered_findings(findings):
+        if result.status != "failed" and result.content.strip():
+            content = result.content.strip()
+            if len(content) > CONTENT_LIMIT:
+                content = content[:CONTENT_LIMIT].rstrip() + "…"
+            lines.append(content)
+            useful = True
+        else:
+            lines.append(texts["unchecked"].format(task=_task(decision, result.agent)))
+    if not useful:
+        return texts["nothing"]
+    answer = texts["intro"] + "\n\n" + "\n\n".join(lines)
+    sources = dedup_sources(findings)
+    if sources:
+        answer += (
+            "\n\n" + texts["sources"] + "\n" + "\n".join(f"- {s.title}: {s.url}" for s in sources)
+        )
+    return answer
+
+
+def build_personality_input(state: GraphState, decision: RouterDecision) -> str:
+    findings = ordered_findings(list(state.get("findings") or []))
+    parts = [
+        "Merchant message:",
+        wrap_untrusted(state["message"], "user_message"),
+        f"\nDecision: {decision.action}; intent: {decision.intent}",
+    ]
+    if decision.action == "clarify":
+        parts.append(f"Missing information to ask for: {decision.missing_information}")
+        return "\n".join(parts)
+    if decision.plan is not None:
+        tasks = "\n".join(
+            f"- {t.agent} ({'required' if t.required else 'complementary'}): {t.task}"
+            for t in decision.plan.tasks
+        )
+        parts.append(f"Tasks that were planned:\n{tasks}")
+    parts.append("\nEvidence:\n" + (format_findings(findings) or "(no evidence)"))
+    notes = finding_notes(findings)
+    if notes:
+        parts.append("\nNotes:\n" + "\n".join(f"- {n}" for n in notes))
+    return "\n".join(parts)
+
+
+async def personality_node(state: GraphState, runtime) -> dict:
+    ctx: RunContext = runtime.context
+    decision: RouterDecision = state["decision"]
+    findings = list(state.get("findings") or [])
+    language: Language = decision.language
+    usage: TokenUsage | None = None
+    try:
+        if seconds_left(ctx.deadline) < ctx.settings.PERSONALITY_RESERVE_SECONDS / 2:
+            raise TimeoutError("not enough time left for the writer")
+        prompt = load_prompt("personality").render(
+            **date_values(state),
+            language_name=LANGUAGE_NAMES[language],
+            missing_information=decision.missing_information or "",
+        )
+        messages = [
+            SystemMessage(content=prompt),
+            HumanMessage(content=build_personality_input(state, decision)),
+        ]
+        result = await call_with_limits(
+            lambda: ctx.models["personality"].ainvoke(messages),
+            deadline=ctx.deadline,
+            timeout=ctx.settings.REQUEST_TIMEOUT_SECONDS,
+            retries=ctx.settings.MAX_RETRIES,
+        )
+        message = result.value
+        usage = TokenUsage.from_metadata(getattr(message, "usage_metadata", None))
+        content = message.content if isinstance(message.content, str) else ""
+        if not content.strip():
+            raise ValueError("empty answer")
+        return {
+            "final_answer": content.strip(),
+            "answer_origin": "model",
+            "personality_usage": usage,
+        }
+    except Exception:  # model failure, timeout or empty answer => deterministic fallback
+        return {
+            "final_answer": fallback_answer(decision, findings),
+            "answer_origin": "fallback",
+            "personality_usage": usage,
+        }
