@@ -31,8 +31,12 @@ class SearchArgs(BaseModel):
 
 
 def _kb_sources(result: dict[str, Any]) -> list[Source]:
+    """Hits at or above the relevance threshold become sources; weak hits are not cited."""
+    threshold = float(result.get("min_relevant_score", 0.0))
     sources = []
     for hit in result.get("hits", []):
+        if float(hit.get("score", 0.0)) < threshold:
+            continue
         try:
             sources.append(
                 Source(title=hit["title"], url=hit["url"], source_site=hit["source_site"])

@@ -164,3 +164,20 @@ def test_no_weekend_sales_for_cliente2002(repository):
     assert sales
     assert all(s.occurred_at.weekday() < 5 for s in sales)
     assert repository.list_sales("cliente2002", date(2026, 12, 6), date(2026, 12, 6)) == []
+
+
+async def test_kb_sources_skip_hits_below_threshold(settings, clock):
+    from getnet_assistant.tools.knowledge import build_knowledge_tools
+    from tests.fakes.fake_retriever import FakeRetriever
+    from tests.fakes.fake_web_search import FakeWebSearch
+
+    retriever = FakeRetriever()
+    retriever.add(
+        ["crediário"], 0.20, title="Fraco", url="https://site.getnet.com.br/fraco/", text="x"
+    )
+    [tool] = build_knowledge_tools(retriever, FakeWebSearch(clock=clock), clock, settings)
+    result = await tool.fn(tool.args_schema.model_validate({"query": "crediário parcelas"}))
+    urls = [s.url for s in tool.sources(result)]
+    assert "https://site.getnet.com.br/fraco/" in [h["url"] for h in result["hits"]]
+    assert "https://site.getnet.com.br/fraco/" not in urls
+    assert "https://site.getnet.com.br/crediario/" in urls
