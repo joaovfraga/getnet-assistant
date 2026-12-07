@@ -12,7 +12,7 @@ from getnet_assistant.config import Settings
 from getnet_assistant.graph.state import Source
 from getnet_assistant.rag.retriever import Retriever
 from getnet_assistant.tools import AgentTool
-from getnet_assistant.tools.web import WebSearch
+from getnet_assistant.tools.web import WebSearch, WebSearchUnavailable
 
 
 class SearchArgs(BaseModel):
@@ -44,6 +44,37 @@ def _kb_sources(result: dict[str, Any]) -> list[Source]:
         except Exception:  # a malformed hit never breaks the answer
             continue
     return sources
+
+
+class WebSearchArgs(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    query: str = Field(
+        min_length=1,
+        max_length=400,
+        description="Web search query, with explicit dates (YYYY-MM-DD) and places.",
+    )
+
+
+def _web_sources(result: dict[str, Any]) -> list[Source]:
+    sources = []
+    for item in result.get("results", []):
+        try:
+            sources.append(Source(title=item["title"], url=item["url"], source_site="web"))
+        except Exception:
+            continue
+    return sources
+
+
+def _web_error(exc: BaseException, timed_out: bool) -> dict[str, Any]:
+    if timed_out:
+        return {"error": "timeout", "message": "The web search timed out."}
+    if isinstance(exc, WebSearchUnavailable):
+        return {
+            "error": "web_search_unavailable",
+            "message": "Web search is not available right now; live data cannot be retrieved.",
+        }
+    return {"error": "web_search_unavailable", "message": "The web search failed."}
 
 
 def _kb_error(exc: BaseException, timed_out: bool) -> dict[str, Any]:
@@ -80,6 +111,14 @@ def build_knowledge_tools(
             "min_relevant_score": settings.KB_MIN_SCORE,
         }
 
+    async def web_search_tool(args: WebSearchArgs) -> dict[str, Any]:
+        response = await web_search.search(args.query)
+        return {
+            "query": args.query,
+            "results": [r.model_dump() for r in response.results],
+            "retrieved_at": response.retrieved_at.isoformat(),
+        }
+
     return [
         AgentTool(
             name="search_knowledge_base",
@@ -93,5 +132,18 @@ def build_knowledge_tools(
             fn=search_knowledge_base,
             sources=_kb_sources,
             on_error=_kb_error,
+        ),
+        AgentTool(
+            name="web_search",
+            description=(
+                "Search the web for general, non-Getnet questions that need current data "
+                "(weather forecasts, exchange rates, news). Returns results with title, URL and "
+                "content, and retrieved_at (when the lookup was made). Never use it for Getnet "
+                "products or the merchant's account."
+            ),
+            args_schema=WebSearchArgs,
+            fn=web_search_tool,
+            sources=_web_sources,
+            on_error=_web_error,
         ),
     ]

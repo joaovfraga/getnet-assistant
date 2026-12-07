@@ -204,8 +204,8 @@ background as soon as T049 is done, and keep working while it runs.
 
 **Independent Test**: `uv run pytest tests/integration/test_scenarios_web.py`
 
-- [ ] T058 [US5] Write `tests/integration/test_scenarios_web.py`: scenario 2 (weather; `web_search` used, `search_knowledge_base` not used, tomorrow's date `2026-12-08` in the task, `retrieved_at` reaches personality, web source in `sources`), scenario 7 (exchange rate, same assertions), and scenario 7 with `FakeWebSearch` unavailable (knowledge `failed`, personality input says live data unavailable, no rate in the scripted check) (FR-013)
-- [ ] T059 [US5] Implement `TavilyWebSearch` (`AsyncTavilyClient`, `max_results=5`, `search_depth="basic"`, `retrieved_at` from the clock, `web_search_unavailable` without a key and without a network call) in `src/getnet_assistant/tools/web.py`, add the `web_search` tool with `Source.source_site="web"` to `src/getnet_assistant/tools/knowledge.py`, wire it in `src/getnet_assistant/api/app.py`, and add the web rules to `src/getnet_assistant/prompts/knowledge.md`; run T058 until it passes
+- [X] T058 [US5] Write `tests/integration/test_scenarios_web.py`: scenario 2 (weather; `web_search` used, `search_knowledge_base` not used, tomorrow's date `2026-12-08` in the task, `retrieved_at` reaches personality, web source in `sources`), scenario 7 (exchange rate, same assertions), and scenario 7 with `FakeWebSearch` unavailable (knowledge `failed`, personality input says live data unavailable, no rate in the scripted check) (FR-013)
+- [X] T059 [US5] Implement `TavilyWebSearch` (`AsyncTavilyClient`, `max_results=5`, `search_depth="basic"`, `retrieved_at` from the clock, `web_search_unavailable` without a key and without a network call) in `src/getnet_assistant/tools/web.py`, add the `web_search` tool with `Source.source_site="web"` to `src/getnet_assistant/tools/knowledge.py`, wire it in `src/getnet_assistant/api/app.py`, and add the web rules to `src/getnet_assistant/prompts/knowledge.md`; run T058 until it passes
 
 **Checkpoint**: scenarios 1, 2, 3, 5 and 7 pass.
 

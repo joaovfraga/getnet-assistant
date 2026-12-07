@@ -19,8 +19,7 @@ from getnet_assistant.clock import SAO_PAULO
 from getnet_assistant.clock import now as clock_now
 from getnet_assistant.config import Settings, get_settings
 from getnet_assistant.graph.builder import compiled_graph
-from getnet_assistant.rag.retriever import KbHit
-from getnet_assistant.tools.web import WebSearchResponse, WebSearchUnavailable
+from getnet_assistant.tools.web import TavilyWebSearch
 
 NODES = ("router", "knowledge", "customer_support", "personality")
 
@@ -35,16 +34,6 @@ class AppDeps:
     clock: Callable[[], datetime]
     graph: Any
     qdrant: Any = None  # QdrantClient (or None when readiness cannot be checked)
-
-
-class UnavailableRetriever:
-    async def search(self, query: str, **_: Any) -> list[KbHit]:
-        raise ConnectionError("knowledge base not configured")
-
-
-class UnavailableWebSearch:
-    async def search(self, query: str) -> WebSearchResponse:
-        raise WebSearchUnavailable("web_search_unavailable")
 
 
 class HourlyRepository:
@@ -104,7 +93,7 @@ def default_deps(settings: Settings) -> AppDeps:
         settings=settings,
         models=build_models(settings),
         retriever=retriever,
-        web_search=UnavailableWebSearch(),
+        web_search=TavilyWebSearch(settings.tavily_key(), clock_now),
         repository_for=HourlyRepository(settings.MOCK_DATA_PATH),
         clock=clock_now,
         graph=compiled_graph(),

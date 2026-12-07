@@ -175,7 +175,7 @@ async def test_kb_sources_skip_hits_below_threshold(settings, clock):
     retriever.add(
         ["crediário"], 0.20, title="Fraco", url="https://site.getnet.com.br/fraco/", text="x"
     )
-    [tool] = build_knowledge_tools(retriever, FakeWebSearch(clock=clock), clock, settings)
+    tool = build_knowledge_tools(retriever, FakeWebSearch(clock=clock), clock, settings)[0]
     result = await tool.fn(tool.args_schema.model_validate({"query": "crediário parcelas"}))
     urls = [s.url for s in tool.sources(result)]
     assert "https://site.getnet.com.br/fraco/" in [h["url"] for h in result["hits"]]
