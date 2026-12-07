@@ -28,3 +28,9 @@ data/cache/
 
 # OS
 .DS_Store
+
+# Editors and logs
+.idea/
+.vscode/
+*.swp
+*.log

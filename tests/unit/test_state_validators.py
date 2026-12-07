@@ -1,0 +1,164 @@
+import pytest
+from pydantic import ValidationError
+
+from getnet_assistant.graph.state import (
+    MerchantContext,
+    RoutePlan,
+    RouterDecision,
+    Source,
+    TokenUsage,
+    mask_pii,
+)
+
+
+def _task(agent, text="do it", required=True):
+    return {"agent": agent, "task": text, "required": required}
+
+
+def _decision(**overrides):
+    base = {
+        "action": "execute",
+        "intent": "x",
+        "language": "en",
+        "reason": "r",
+        "plan": {"steps": [["knowledge"]], "tasks": [_task("knowledge")]},
+        "missing_information": None,
+    }
+    base.update(overrides)
+    return base
+
+
+def test_valid_two_step_plan():
+    plan = RoutePlan.model_validate(
+        {
+            "steps": [["customer_support"], ["knowledge"]],
+            "tasks": [_task("customer_support"), _task("knowledge")],
+        }
+    )
+    assert plan.task_for("knowledge").agent == "knowledge"
+
+
+def test_valid_parallel_step():
+    RoutePlan.model_validate(
+        {
+            "steps": [["knowledge", "customer_support"]],
+            "tasks": [_task("knowledge"), _task("customer_support", required=False)],
+        }
+    )
+
+
+@pytest.mark.parametrize(
+    "steps,tasks,message",
+    [
+        ([], [], "1 to 2 steps"),
+        ([["knowledge"], ["customer_support"], ["knowledge"]], [], "1 to 2 steps"),
+        ([[]], [], "has no agent"),
+        ([["knowledge"], []], [_task("knowledge")], "has no agent"),
+        ([["knowledge"], ["knowledge"]], [_task("knowledge")], "more than once"),
+        ([["knowledge", "knowledge"]], [_task("knowledge")], "more than once"),
+        ([["knowledge"]], [_task("knowledge"), _task("customer_support")], "not in steps"),
+        ([["knowledge", "customer_support"]], [_task("knowledge")], "exactly one task"),
+        ([["knowledge"]], [_task("knowledge"), _task("knowledge")], "exactly one task"),
+    ],
+)
+def test_invalid_plans(steps, tasks, message):
+    with pytest.raises(ValidationError, match=message):
+        RoutePlan.model_validate({"steps": steps, "tasks": tasks})
+
+
+def test_empty_or_too_long_task_rejected():
+    with pytest.raises(ValidationError):
+        RoutePlan.model_validate({"steps": [["knowledge"]], "tasks": [_task("knowledge", "  ")]})
+    with pytest.raises(ValidationError):
+        RoutePlan.model_validate(
+            {"steps": [["knowledge"]], "tasks": [_task("knowledge", "x" * 501)]}
+        )
+
+
+def test_execute_without_plan_rejected():
+    with pytest.raises(ValidationError, match="requires a plan"):
+        RouterDecision.model_validate(_decision(plan=None))
+
+
+def test_execute_with_missing_information_rejected():
+    with pytest.raises(ValidationError):
+        RouterDecision.model_validate(_decision(missing_information="what"))
+
+
+def test_clarify_without_missing_information_rejected():
+    with pytest.raises(ValidationError, match="requires missing_information"):
+        RouterDecision.model_validate(_decision(action="clarify", plan=None))
+
+
+def test_clarify_with_plan_rejected():
+    with pytest.raises(ValidationError):
+        RouterDecision.model_validate(_decision(action="clarify", missing_information="what"))
+
+
+def test_valid_clarify():
+    d = RouterDecision.model_validate(
+        _decision(action="clarify", plan=None, missing_information="the topic")
+    )
+    assert d.plan is None
+
+
+def test_unknown_agent_and_language_rejected():
+    with pytest.raises(ValidationError):
+        RouterDecision.model_validate(_decision(language="fr"))
+    with pytest.raises(ValidationError):
+        RoutePlan.model_validate({"steps": [["escalation"]], "tasks": [_task("escalation")]})
+
+
+def test_router_schema_has_no_defaults():
+    schema = RouterDecision.model_json_schema()
+    assert set(schema["required"]) == {
+        "action",
+        "intent",
+        "language",
+        "reason",
+        "plan",
+        "missing_information",
+    }
+
+
+def test_source_requires_absolute_url():
+    with pytest.raises(ValidationError):
+        Source(title="t", url="/relative", source_site="web")
+    Source(title="t", url="https://site.getnet.com.br/pix/", source_site="getnet_br")
+
+
+def test_token_usage_add():
+    total = TokenUsage(input_tokens=1, output_tokens=2, total_tokens=3) + TokenUsage(
+        input_tokens=10, output_tokens=20, total_tokens=30
+    )
+    assert total == TokenUsage(input_tokens=11, output_tokens=22, total_tokens=33)
+    assert total + None == total
+
+
+def test_unknown_merchant_context_has_no_status():
+    MerchantContext(exists=False)
+    with pytest.raises(ValidationError):
+        MerchantContext(exists=False, account_status="active")
+
+
+@pytest.mark.parametrize(
+    "raw,leak",
+    [
+        ("CPF 123.456.789-09 please", "123.456.789-09"),
+        ("cpf 12345678909", "12345678909"),
+        ("CNPJ 12.345.678/0001-95", "12.345.678/0001-95"),
+        ("cnpj 12345678000195", "12345678000195"),
+        ("card 4111 1111 1111 1111", "4111 1111 1111 1111"),
+        ("card 4111-1111-1111-1111", "4111-1111-1111-1111"),
+        ("card 4111111111111111", "4111111111111111"),
+    ],
+)
+def test_mask_pii(raw, leak):
+    masked = mask_pii(raw)
+    assert leak not in masked
+
+
+def test_mask_pii_keeps_card_last4_dates_and_nested():
+    assert mask_pii("4111111111111111").endswith("1111")
+    assert mask_pii("2026-12-06") == "2026-12-06"
+    assert mask_pii({"a": ["12.345.678/0001-95"], "n": 3}) == {"a": ["**.***.***/****-**"], "n": 3}
