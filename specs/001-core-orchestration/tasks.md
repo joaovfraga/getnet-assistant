@@ -228,9 +228,9 @@ background as soon as T049 is done, and keep working while it runs.
 
 **Independent Test**: `uv run pytest tests/integration/test_scenario_08_decline.py tests/integration/test_no_error_code.py`
 
-- [ ] T062 [P] [US4] Write `tests/integration/test_scenario_08_decline.py`: plan `[[customer_support],[knowledge]]`, `get_sales_statement` with `status="declined"`, step 2 searches `ADQ 4-91` and its input contains the declined sale with origin `terminal`, card numbers only as last 4 digits in every model input and in the response
-- [ ] T063 [P] [US4] Write `tests/integration/test_no_error_code.py` for `cliente4004`: step 1 finds an offline Wi-Fi terminal with no error code, step 2 searches the general troubleshooting guide, the personality input states that no specific error was found (US4 AS3)
-- [ ] T064 [US4] Fix any gap T062–T063 reveal in `src/getnet_assistant/prompts/knowledge.md`, `src/getnet_assistant/prompts/router.md` or `tests/fakes/fake_retriever.py` fixtures
+- [X] T062 [P] [US4] Write `tests/integration/test_scenario_08_decline.py`: plan `[[customer_support],[knowledge]]`, `get_sales_statement` with `status="declined"`, step 2 searches `ADQ 4-91` and its input contains the declined sale with origin `terminal`, card numbers only as last 4 digits in every model input and in the response
+- [X] T063 [P] [US4] Write `tests/integration/test_no_error_code.py` for `cliente4004`: step 1 finds an offline Wi-Fi terminal with no error code, step 2 searches the general troubleshooting guide, the personality input states that no specific error was found (US4 AS3)
+- [X] T064 [US4] Fix any gap T062–T063 reveal in `src/getnet_assistant/prompts/knowledge.md`, `src/getnet_assistant/prompts/router.md` or `tests/fakes/fake_retriever.py` fixtures
 
 ---
 

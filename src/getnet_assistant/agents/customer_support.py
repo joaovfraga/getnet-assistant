@@ -37,8 +37,19 @@ def _tools(ctx: RunContext) -> list[AgentTool]:
     return build_support_tools(ctx.user_id, ctx.repository, ctx.clock, ctx.settings)
 
 
+NO_ERROR_LINE = "Terminal check: no specific error code was found on the card machine(s)."
+
+
+def _no_terminal_errors(outcome: LoopOutcome) -> bool:
+    checks = [r for r in outcome.runs if r.name == "get_terminal_status" and r.status == "ok"]
+    terminals = [t for r in checks for t in r.result.get("terminals", [])]
+    return bool(terminals) and all(not t.get("recent_errors") for t in terminals)
+
+
 def classify(outcome: LoopOutcome, ctx: RunContext) -> tuple[AgentStatus, str | None]:
     """data-model.md `AgentResult.status`, customer_support rules."""
+    if _no_terminal_errors(outcome):  # a deterministic fact for step 2 and the writer
+        outcome.content = f"{outcome.content}\n{NO_ERROR_LINE}".strip()
     if any(r.result.get("error") == "merchant_not_found" for r in outcome.runs):
         outcome.content = NOT_FOUND_CONTENT
         return "failed", "merchant_not_found"

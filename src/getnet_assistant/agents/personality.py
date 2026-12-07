@@ -90,12 +90,12 @@ TEMPLATES: dict[str, dict[str, str]] = {
 def finding_notes(findings: list[AgentResult]) -> list[str]:
     notes: list[str] = []
     for result in findings:
+        if "no specific error code was found" in result.content.lower():
+            notes.append(NOTES["no_specific_error"])
         if result.error in NOTES:
             notes.append(NOTES[result.error])
         elif result.agent == "knowledge" and result.error == "no_relevant_hits":
             notes.append(NOTES["not_found_in_kb"])
-        elif result.error == "no_specific_error":
-            notes.append(NOTES["no_specific_error"])
         elif result.status != "success":
             notes.append(
                 f"The {result.agent.replace('_', ' ')} check was {result.status}: say what "
