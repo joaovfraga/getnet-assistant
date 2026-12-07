@@ -217,8 +217,8 @@ background as soon as T049 is done, and keep working while it runs.
 
 **Independent Test**: `uv run pytest tests/integration/test_identity.py`
 
-- [ ] T060 [US2] Write `tests/integration/test_identity.py`: unknown `user_id` asking scenario 3 ⇒ tool `not_found`, customer_support `failed` with "not found" in its content, response holds no data of any seeded merchant (US2 AS2, FR-017); `cliente1988` asking for `cliente2002`'s sales ⇒ every repository call used `cliente1988` and no `cliente2002` value appears in any model input or the response (US2 AS3, SC-008); `cliente2002` on a Monday asking for yesterday's sales ⇒ empty result reaches personality (edge case)
-- [ ] T061 [US2] Fix any gap T060 reveals in `src/getnet_assistant/agents/customer_support.py`, `src/getnet_assistant/tools/customer_support.py` or `src/getnet_assistant/prompts/personality.md` (account-not-found wording, no-sales wording)
+- [X] T060 [US2] Write `tests/integration/test_identity.py`: unknown `user_id` asking scenario 3 ⇒ tool `not_found`, customer_support `failed` with "not found" in its content, response holds no data of any seeded merchant (US2 AS2, FR-017); `cliente1988` asking for `cliente2002`'s sales ⇒ every repository call used `cliente1988` and no `cliente2002` value appears in any model input or the response (US2 AS3, SC-008); `cliente2002` on a Monday asking for yesterday's sales ⇒ empty result reaches personality (edge case)
+- [X] T061 [US2] Fix any gap T060 reveals in `src/getnet_assistant/agents/customer_support.py`, `src/getnet_assistant/tools/customer_support.py` or `src/getnet_assistant/prompts/personality.md` (account-not-found wording, no-sales wording)
 
 ---
 
