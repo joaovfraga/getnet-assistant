@@ -278,10 +278,10 @@ background as soon as T049 is done, and keep working while it runs.
 
 **Purpose**: quality gates before the `v0.1-core` tag
 
-- [ ] T076 Run `make lint` and `make test`; fix lint findings; confirm the suite finishes in under 2 minutes with keys unset (SC-006)
-- [ ] T077 Complete `README.md`: architecture summary (graph diagram from plan.md), configuration table pointing to `.env.example`, simulated-data note (São Paulo time, weekends-only business days, `user_id` is not authentication), deviations from plan.md Complexity Tracking and AI-assisted development disclosure
-- [ ] T078 Run quickstart.md V3–V5 against the Docker stack for all ten scenarios and list in `README.md` which scenarios pass and any known gap
-- [ ] T079 Commit, then tag `v0.1-core` once every mandatory core requirement is implemented and validated (Principle I)
+- [X] T076 Run `make lint` and `make test`; fix lint findings; confirm the suite finishes in under 2 minutes with keys unset (SC-006)
+- [X] T077 Complete `README.md`: architecture summary (graph diagram from plan.md), configuration table pointing to `.env.example`, simulated-data note (São Paulo time, weekends-only business days, `user_id` is not authentication), deviations from plan.md Complexity Tracking and AI-assisted development disclosure
+- [X] T078 Run quickstart.md V3–V5 against the Docker stack for all ten scenarios and list in `README.md` which scenarios pass and any known gap
+- [X] T079 Commit, then tag `v0.1-core` once every mandatory core requirement is implemented and validated (Principle I)
 
 ---
 
