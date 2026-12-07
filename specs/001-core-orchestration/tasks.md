@@ -251,9 +251,9 @@ background as soon as T049 is done, and keep working while it runs.
 
 **Independent Test**: `uv run pytest tests/integration/test_languages.py tests/unit/test_guess_language.py`
 
-- [ ] T067 [P] [US6] Write `tests/integration/test_languages.py`: scenario 9 in English, Portuguese and Spanish ⇒ `response.language` equals the router's `language`, the personality prompt asks for that language, the KB query is in Portuguese in all three, the same crediário source is cited (FR-010, SC-009)
-- [ ] T068 [P] [US6] Write `tests/unit/test_guess_language.py` for `guess_language()` on pt, en, es and empty-ish input (default `pt`)
-- [ ] T069 [US6] Fix any gap T067–T068 reveal in `src/getnet_assistant/graph/router.py`, `src/getnet_assistant/prompts/personality.md` or the fallback templates in `src/getnet_assistant/agents/personality.py` (all three languages)
+- [X] T067 [P] [US6] Write `tests/integration/test_languages.py`: scenario 9 in English, Portuguese and Spanish ⇒ `response.language` equals the router's `language`, the personality prompt asks for that language, the KB query is in Portuguese in all three, the same crediário source is cited (FR-010, SC-009)
+- [X] T068 [P] [US6] Write `tests/unit/test_guess_language.py` for `guess_language()` on pt, en, es and empty-ish input (default `pt`)
+- [X] T069 [US6] Fix any gap T067–T068 reveal in `src/getnet_assistant/graph/router.py`, `src/getnet_assistant/prompts/personality.md` or the fallback templates in `src/getnet_assistant/agents/personality.py` (all three languages)
 
 **Checkpoint**: all ten challenge scenarios pass (SC-001).
 
