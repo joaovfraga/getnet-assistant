@@ -207,7 +207,7 @@ defaults: { delay_seconds: 1.0 }
 sources:
   - id: br_sitemap            # kind: sitemap → expands to many page sources
     kind: sitemap
-    url: https://site.getnet.com.br/wp-sitemap.xml
+    url: https://site.getnet.com.br/sitemap_index.xml
     source_site: getnet_br
     market: BR
     lang: pt
@@ -278,7 +278,7 @@ class MerchantRepository(Protocol):
 ```
 
 `JsonMerchantRepository(path, now, seed=1988)` loads `data/mock/merchants.json` (static profiles,
-terminals and sales patterns) and **generates** sales and receivables for `now - 60 days … now`
+terminals and sales patterns) and **generates** sales and receivables for `now - 90 days … now`
 at construction, with `random.Random(seed)`. The same `now` (date) gives the same data.
 
 `NotFound`: `{"error": "merchant_not_found"}`. Returned by every method for an unknown `user_id`.
@@ -365,3 +365,5 @@ over. Every result is JSON with masked fields.
 | `PERSONALITY_RESERVE_SECONDS` | `8` | Time kept for the writer. Validated at startup: must be smaller than `REQUEST_TIMEOUT_SECONDS` |
 | `INGEST_DELAY_SECONDS` / `INGEST_CACHE_TTL_HOURS` | `1.0` / `24` | |
 | `MOCK_DATA_PATH` / `SOURCES_PATH` | `data/mock/merchants.json` / `data/sources.yaml` | |
+
+Chunking parameters (`CHUNK_MAX_CHARS=1200`, `CHUNK_OVERLAP_CHARS=150`) are algorithm constants in `rag/chunker.py`, not runtime configuration: changing them requires re-ingestion and a code change.

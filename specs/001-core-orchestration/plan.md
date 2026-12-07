@@ -167,7 +167,8 @@ src/getnet_assistant/
 │   ├── customer_support.py
 │   └── personality.py         # writer + deterministic fallback
 ├── tools/
-│   ├── knowledge.py           # search_knowledge_base, web_search (Tavily)
+│   ├── knowledge.py           # search_knowledge_base, web_search tool
+│   ├── web.py                 # WebSearch protocol + TavilyWebSearch
 │   └── customer_support.py    # build_support_tools(user_id, repository, clock, settings)
 ├── rag/
 │   ├── sources.py             # SourcesFile model, loader, sitemap/help-center expansion
@@ -194,6 +195,7 @@ tests/
 ├── conftest.py                # frozen clock, socket block, fixtures
 ├── fakes/                     # ScriptedChatModel, FakeRetriever, FakeWebSearch
 ├── unit/                      # validators, dates, passwords, chunker, tools validation
+├── contract/                  # app OpenAPI vs contracts/
 └── integration/               # scenarios 1–10, clarify, invalid router x2, unknown user,
                                # cross-merchant, parallel failure, personality fallback
 Dockerfile
@@ -237,3 +239,4 @@ doubles shared by the integration tests). `guardrails/` and `observability/` arr
 | Extra env vars beyond the list in planning input §8: `MODEL_REASONING_EFFORT`, `EMBEDDING_MODEL`, `QDRANT_URL`, `QDRANT_COLLECTION`, `KB_TOP_K`, `KB_MIN_SCORE`, `PERSONALITY_RESERVE_SECONDS`, `INGEST_DELAY_SECONDS`, `INGEST_CACHE_TTL_HOURS`, `MOCK_DATA_PATH`, `SOURCES_PATH` | FR-023 requires all configuration from env; `gpt-6-luna` needs `reasoning_effort=none` for tool calling on Chat Completions; the threshold is required by planning input §4 | Hard-coded constants would violate FR-023 |
 | `GraphState` adds `router_usage`, `personality_usage`, `answer_origin`; `AgentResult` adds `error`; KB payload adds `source_url`, `chunk_index`, `source_hash` | FR-002 totals and `answer_origin`; per-source skip/delete needs a key distinct from the FAQ deep-link `url` | Recomputing usage outside the graph loses router/personality metrics; deleting by `url` misses FAQ chunks |
 | `get_receivables_schedule` adds `date_basis` (`sale_date` by default, or `expected_date`) | US2 requires the tool to be called "with yesterday's date" for yesterday's sales; merchants also ask what they will receive on a given day | Filtering only by sale date cannot answer "what do I receive this week?"; filtering only by expected date would force the agent to guess future windows for scenario 3 |
+| Constitution milestone exception used for `v0.1-core`: the user's message reaches the router model without PII masking, and JSON logs/Phoenix traces are absent | The constitution allows guardrails (spec 002) and full observability (spec 004) to be deferred for the core milestone, which runs only on simulated merchant data | Building the guardrails inside the 60-minute core would push mandatory requirements out of the session |
