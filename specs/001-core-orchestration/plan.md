@@ -215,7 +215,7 @@ doubles shared by the integration tests). `guardrails/` and `observability/` arr
 
 ## Implementation Notes for `/speckit-tasks`
 
-- Suggested order for the timed core session: config/clock/state models → simulator + support
+- Suggested order for the focused core session: config/clock/state models → simulator + support
   tools → graph skeleton with fakes + scenario 3 test → knowledge tools + retriever + ingestion →
   personality + fallback → remaining scenario tests → Docker/Makefile/README.
 - Prompts are files, loaded once; each carries `version:` front matter, and the version shows up

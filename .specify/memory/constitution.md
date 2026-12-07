@@ -7,13 +7,13 @@
 - Every feature MUST have a spec under `specs/NNN-<name>/` (spec, plan, tasks) committed before
   its implementation.
 - Every acceptance scenario in a spec MUST map to at least one automated test or evaluation case.
-- The core solution MUST be built in a single timed session of at most 60 minutes. The tag
-  `v0.1-core` marks the end of that session.
-- Work done after the core session MUST live in its own spec and be labeled as post-core in the
-  README time log.
+- The core solution is built in one focused session of about 60 minutes, the challenge's
+  reference time (no time tracking is required). The tag `v0.1-core` marks the end of that
+  session.
+- Work done after the core session MUST live in its own spec (post-core).
 
-Rationale: the challenge evaluates Spec-Driven Development and a 60-minute core. The git history
-and the time log are the evidence.
+Rationale: the challenge evaluates Spec-Driven Development and a core built in about 60 minutes.
+The git history (specs before code, then the `v0.1-core` tag) is the evidence.
 
 ### II. One Agent, One Responsibility
 
@@ -126,4 +126,4 @@ Rationale: predictable cost and latency matter more than open-ended autonomy for
 - Every plan MUST include a Constitution Check. A violation MUST be justified in the plan's
   Complexity Tracking table or removed.
 
-**Version**: 1.0.0 | **Ratified**: 2026-12-06 | **Last Amended**: 2026-12-06
+**Version**: 2.0.0 | **Ratified**: 2026-12-06 | **Last Amended**: 2026-12-07

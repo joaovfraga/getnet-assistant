@@ -1,6 +1,6 @@
 ---
 
-description: "Task list for 001-core-orchestration, ordered for the 60-minute timed core session"
+description: "Task list for 001-core-orchestration, ordered for the focused core session (60-minute reference)"
 ---
 
 # Tasks: Core Multi-Agent Orchestration
@@ -14,14 +14,14 @@ integration tests for the ten scenarios and the edge cases, plus unit tests for 
 password removal and the chunker. Every test task sits in the phase of the story it verifies,
 directly before the code that makes it pass. Tests run with no keys and no network.
 
-**Organization**: the order follows the timed core session, not only story priority:
+**Organization**: the order follows the focused core session, not only story priority:
 
 1. Setup and Foundational (shared by every story).
 2. **Vertical slice**: scenario 3 (US2), then scenario 5 (US4), then scenario 1 (US1), then the
    Docker stack (US3) so the system runs end to end.
 3. The remaining stories (US5, US6) and the remaining acceptance scenarios of US2, US4 and US1.
 4. Mandatory cross-cutting requirements (validation errors, clarify, limits, fallbacks).
-5. Core close-out (README time log, quickstart validation, tag `v0.1-core`).
+5. Core close-out (README, quickstart validation, tag `v0.1-core`).
 
 Nothing post-core is in this file. Post-core work gets its own spec (Principle I).
 
@@ -44,9 +44,9 @@ Nothing post-core is in this file. Post-core work gets its own spec (Principle I
 | 6 Runnable stack (US3) + 7–12 remaining stories and requirements | 11 min | 53 |
 | 13 Close-out: validation, README, commit and tag (**protected**) | 7 min | 60 |
 
-The last 7 minutes are reserved for Phase 13 and are not used for feature work. Anything not done
-by then is listed in the README as incomplete; a partial MVP is never presented as the full
-solution.
+Aim to reserve about 7 minutes for final validation and close-out. The 60-minute reference is a
+planning target, not a hard deadline. Complete and validate all mandatory core requirements before
+creating the `v0.1-core` tag.
 
 If the session runs late, keep the order: a runnable system that passes scenarios 3, 5 and 1
 beats more scenarios that do not run. Never skip Phase 12 tasks to add anything outside this file.
@@ -191,10 +191,10 @@ background as soon as T049 is done, and keep working while it runs.
 
 - [ ] T054 [P] [US3] Write the multi-stage `Dockerfile` per research.md §R9 (uv 0.13.13, `uv sync --locked --no-dev`, non-root uid 10001, Python healthcheck on `/healthz`, default command uvicorn) and a `.dockerignore` that excludes `.env`, `.git/`, `.venv/`, `data/cache/`, `.claude/`, `.specify/`, `specs/` and Python caches, so keys never enter the image; secrets reach containers only at runtime through `env_file`
 - [ ] T055 [P] [US3] Write `docker-compose.yml` per research.md §R9: `qdrant` pinned `v1.20.3` with the bash `/readyz` healthcheck and `qdrant_data` volume; `ingest` (same image, `python -m getnet_assistant.rag.ingest`, `ingest_cache` volume at `/app/data/cache`, depends on healthy qdrant); `api` (port 8000, depends on `ingest` completed successfully); all read `.env` (FR-022)
-- [ ] T056 [US3] Write the start section of `README.md`: prerequisites, `cp .env.example .env`, `make up`, `make test`, `make lint`, endpoints, and the time-log table with the session start time
-- [ ] T057 [US3] Run quickstart.md V1 (healthz, readyz with points > 0; record in the README time log the minutes from `make up` to `/readyz` ready, for SC-005), V2 (re-ingest, same point count) and V3 for scenarios 1, 3 and 5; fix what fails
+- [ ] T056 [US3] Write the start section of `README.md`: prerequisites, `cp .env.example .env`, `make up`, `make test`, `make lint`, endpoints, and a "First startup" note in these words: "The initial startup may take several minutes because the ingestion service downloads, processes, and indexes Getnet's documentation into Qdrant. Subsequent startups should be faster thanks to persistent storage, caching, and incremental ingestion. Check `/readyz` to confirm when the application is ready."
+- [ ] T057 [US3] Run quickstart.md V1 (healthz, readyz with points > 0; check that it is ready within 10 minutes, for SC-005), V2 (re-ingest, same point count) and V3 for scenarios 1, 3 and 5; fix what fails
 
-**Checkpoint**: runnable end-to-end system. Run `make lint && make test`, confirm `.env` is not staged, then commit. This is the minimum `v0.1-core` if time runs out.
+**Checkpoint**: runnable end-to-end system. Run `make lint && make test`, confirm `.env` is not staged, then commit. This is the minimum runnable MVP. Continue implementing the remaining mandatory core requirements before creating the `v0.1-core` tag.
 
 ---
 
@@ -276,12 +276,12 @@ background as soon as T049 is done, and keep working while it runs.
 
 ## Phase 13: Core close-out
 
-**Purpose**: quality gates and evidence for the timed session
+**Purpose**: quality gates before the `v0.1-core` tag
 
 - [ ] T076 Run `make lint` and `make test`; fix lint findings; confirm the suite finishes in under 2 minutes with keys unset (SC-006)
-- [ ] T077 Complete `README.md`: architecture summary (graph diagram from plan.md), configuration table pointing to `.env.example`, simulated-data note (São Paulo time, weekends-only business days, `user_id` is not authentication), deviations from plan.md Complexity Tracking, AI-assisted development disclosure, and the time log with the session end time
-- [ ] T078 Run quickstart.md V3–V5 against the Docker stack for all ten scenarios and record the results (pass or the gap) in the `README.md` time log
-- [ ] T079 Commit, then tag the last commit of the timed session `v0.1-core` (Principle I)
+- [ ] T077 Complete `README.md`: architecture summary (graph diagram from plan.md), configuration table pointing to `.env.example`, simulated-data note (São Paulo time, weekends-only business days, `user_id` is not authentication), deviations from plan.md Complexity Tracking and AI-assisted development disclosure
+- [ ] T078 Run quickstart.md V3–V5 against the Docker stack for all ten scenarios and list in `README.md` which scenarios pass and any known gap
+- [ ] T079 Commit, then tag `v0.1-core` once every mandatory core requirement is implemented and validated (Principle I)
 
 ---
 
@@ -373,7 +373,7 @@ Task: "Write tests/contract/test_openapi_contract.py"
 2. Scenario 3 through the full graph and HTTP (US2 slice). **Stop and validate.**
 3. Scenario 5: two steps with data passed between them (US4 slice). **Stop and validate.**
 4. Scenario 1: the real knowledge base (US1 slice). **Stop and validate.**
-5. Docker Compose: the system runs end to end on a clean machine (US3). **Commit: minimum `v0.1-core`.**
+5. Docker Compose: the system runs end to end on a clean machine (US3). **Commit: minimum runnable MVP (not yet `v0.1-core`).**
 
 ### Incremental delivery (Phases 7–12)
 

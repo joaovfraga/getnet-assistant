@@ -100,10 +100,12 @@ None. Setup tasks (T001–T004) and the close-out phase (T076–T079) map to FR-
 
 - **Fixed in the documents**: C1 (tasks committed before implementation), C2 (lint, tests and a
   `.env` check at every committing checkpoint), C3 (`test_startup_order.py` in T053), E1–E5
-  (field and parameter citations in T005, T022, T026, T037 and T047), E6 (startup time recorded in
+  (field and parameter citations in T005, T022, T026, T037 and T047), E6 (startup time checked in
   T057), E7 (assertion added to T073), F1–F2 (`tools/web.py` and `tests/contract/` in the plan
   tree), F3 (sitemap URL in data-model.md), F4 (chunking parameters documented as code constants),
   F5 (90 days of simulated history), D1 (milestone exception row in Complexity Tracking).
 - **Accepted, not changed**: C4 (time risk mitigated by the slice order, the minimum `v0.1-core`
   cut and the protected close-out window); E8, B1 and B2 (they need the real model: with scripted
   fakes the answer is fixed by the test itself, so they are measured by the spec 004 evals).
+- **Superseded**: the README time log suggested in C4 and E6 was dropped. The challenge treats the
+  60 minutes as a reference and requires no time tracking (constitution 2.0.0).
