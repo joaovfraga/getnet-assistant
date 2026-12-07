@@ -240,8 +240,8 @@ background as soon as T049 is done, and keep working while it runs.
 
 **Independent Test**: `uv run pytest tests/integration/test_scenarios_knowledge.py`
 
-- [ ] T065 [US1] Write `tests/integration/test_scenarios_knowledge.py`: scenario 4 with plan `[[knowledge, customer_support]]` (both run in the same step, `advance` once, both findings reach personality, Pix status from the profile); scenarios 6, 9 and 10 with plan `[[knowledge]]` and the expected sources (antecipação FAQ, crediário page with both "48x" and the issuer footnote in the findings, Link de Pagamento FAQ); a topic absent from `FakeRetriever` ⇒ knowledge `partial`, personality told the information was not found (US1 AS2, FR-019)
-- [ ] T066 [US1] Fix any gap T065 reveals in `src/getnet_assistant/agents/knowledge.py` status rules or `src/getnet_assistant/prompts/router.md` examples
+- [X] T065 [US1] Write `tests/integration/test_scenarios_knowledge.py`: scenario 4 with plan `[[knowledge, customer_support]]` (both run in the same step, `advance` once, both findings reach personality, Pix status from the profile); scenarios 6, 9 and 10 with plan `[[knowledge]]` and the expected sources (antecipação FAQ, crediário page with both "48x" and the issuer footnote in the findings, Link de Pagamento FAQ); a topic absent from `FakeRetriever` ⇒ knowledge `partial`, personality told the information was not found (US1 AS2, FR-019)
+- [X] T066 [US1] Fix any gap T065 reveals in `src/getnet_assistant/agents/knowledge.py` status rules or `src/getnet_assistant/prompts/router.md` examples
 
 ---
 
