@@ -11,6 +11,7 @@ from typing import Any
 
 from fastapi import FastAPI, Request
 
+from getnet_assistant import __version__
 from getnet_assistant.api.errors import REQUEST_ID_HEADER, register_error_handlers
 from getnet_assistant.api.routes import router
 from getnet_assistant.backend.json_repository import JsonMerchantRepository
@@ -112,7 +113,7 @@ def create_app(deps: AppDeps | None = None) -> FastAPI:
 
     app = FastAPI(
         title="Getnet Assistant API",
-        version="0.1.0",
+        version=__version__,
         description=(
             "Multi-agent support assistant for Getnet merchants. `user_id` is a simulated "
             "identity, not authentication."

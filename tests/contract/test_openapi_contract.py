@@ -1,14 +1,15 @@
-"""The served API and the router schema match the current design contracts (specs/002)."""
+"""The served API and the router schema match the current design contracts (specs/003)."""
 
 import json
 
 import pytest
 import yaml
 
+from getnet_assistant import __version__
 from getnet_assistant.graph.state import RouterDecision
 from tests.conftest import ROOT
 
-CONTRACTS = ROOT / "specs" / "002-guardrails-security" / "contracts"
+CONTRACTS = ROOT / "specs" / "003-conversation-handoff" / "contracts"
 
 
 @pytest.fixture(scope="module")
@@ -78,6 +79,8 @@ def _required(spec, name):
         "TokenUsage",
         "ErrorResponse",
         "GuardrailFinding",
+        "HistoryItem",
+        "HandoffView",
     ],
 )
 def test_required_fields_match(design, served, name):
@@ -121,3 +124,8 @@ def test_router_decision_schema_matches_contract():
         assert set(served_def["properties"]) == set(design_def["properties"])
         assert set(served_def["required"]) == set(design_def["required"])
         assert served_def.get("additionalProperties") is False
+
+
+def test_version_has_one_source(design, served):
+    """SC-008, research R10: served version = `__version__` = contract version (0.3.0)."""
+    assert served["info"]["version"] == __version__ == design["info"]["version"] == "0.3.0"

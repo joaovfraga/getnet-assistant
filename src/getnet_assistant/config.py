@@ -20,6 +20,7 @@ class Settings(BaseSettings):
     KNOWLEDGE_MODEL: str = "openai:gpt-6-luna"
     SUPPORT_MODEL: str = "openai:gpt-6-luna"
     PERSONALITY_MODEL: str = "openai:gpt-6-luna"
+    ESCALATION_MODEL: str = "openai:gpt-6-luna"
     MODEL_REASONING_EFFORT: str = "none"
     EMBEDDING_MODEL: str = "text-embedding-3-small"
 
@@ -61,6 +62,7 @@ class Settings(BaseSettings):
             "knowledge": self.KNOWLEDGE_MODEL,
             "customer_support": self.SUPPORT_MODEL,
             "personality": self.PERSONALITY_MODEL,
+            "escalation": self.ESCALATION_MODEL,
         }[node]
 
 

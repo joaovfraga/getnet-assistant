@@ -1,7 +1,8 @@
 """Outbound-text spy for the SC-003 and SC-005 assertions (spec 002 research R10).
 
 `outbound_text` joins everything that leaves the process or the request: the serialized response,
-every scripted model input, every outbound search query and the captured log records.
+every scripted model input, every outbound search query and the captured log records. Spec 003:
+it also joins every stored handoff summary of a given `HandoffStore` (quickstart H1).
 `assert_no_clear_values` then fails when a value appears as written, or when its digits appear in
 any digit run of the text, with or without separators.
 """
@@ -22,6 +23,7 @@ def outbound_text(
     retriever: Any = None,
     web_search: Any = None,
     caplog: Any = None,
+    handoffs: Any = None,
 ) -> str:
     parts: list[str] = []
     if response_json is not None:
@@ -40,6 +42,8 @@ def outbound_text(
     if caplog is not None:
         parts.append(caplog.text)
         parts.extend(str(record.args) for record in caplog.records)
+    if handoffs is not None:
+        parts.extend(handoff.summary for handoff in handoffs.all())
     return "\n".join(parts)
 
 

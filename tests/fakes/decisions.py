@@ -2,7 +2,14 @@
 
 from __future__ import annotations
 
-from getnet_assistant.graph.state import AgentTask, RoutePlan, RouterDecision
+from getnet_assistant.graph.state import AgentTask, RoutePlan
+from getnet_assistant.graph.state import RouterDecision as _RouterDecision
+
+
+def RouterDecision(**fields):
+    if "handoff_intent" not in _RouterDecision.model_fields:
+        fields.pop("handoff_intent", None)
+    return _RouterDecision(**fields)
 
 
 def execute(
@@ -13,7 +20,9 @@ def execute(
     language: str = "en",
     required: dict[str, bool] | None = None,
     other_merchant: str = "none",
+    handoff_intent: str = "none",
 ) -> RouterDecision:
+    """An `execute` decision. `escalation` tasks are accepted like any other agent."""
     required = required or {}
     return RouterDecision(
         action="execute",
@@ -29,6 +38,7 @@ def execute(
         ),
         missing_information=None,
         other_merchant=other_merchant,
+        handoff_intent=handoff_intent,
     )
 
 
@@ -37,6 +47,7 @@ def clarify(
     missing: str = "which topic the merchant needs help with",
     *,
     other_merchant: str = "none",
+    handoff_intent: str = "none",
 ):
     return RouterDecision(
         action="clarify",
@@ -46,6 +57,7 @@ def clarify(
         plan=None,
         missing_information=missing,
         other_merchant=other_merchant,
+        handoff_intent=handoff_intent,
     )
 
 
@@ -54,6 +66,8 @@ def decline(
     intent: str = "other_merchant_data",
     other_merchant: str = "data_request",
     reason: str = "the message only asks for another merchant's data",
+    *,
+    handoff_intent: str = "none",
 ):
     return RouterDecision(
         action="decline",
@@ -63,4 +77,19 @@ def decline(
         plan=None,
         missing_information=None,
         other_merchant=other_merchant,
+        handoff_intent=handoff_intent,
+    )
+
+
+def acknowledge(language: str = "pt", *, other_merchant: str = "none") -> RouterDecision:
+    """Spec 003: 'isso não resolveu' with no new detail (no plan, fixed ack + offer)."""
+    return RouterDecision(
+        action="acknowledge",
+        intent="previous_answer_unresolved",
+        language=language,
+        reason="the merchant says the previous answer did not help",
+        plan=None,
+        missing_information=None,
+        other_merchant=other_merchant,
+        handoff_intent="unresolved",
     )
