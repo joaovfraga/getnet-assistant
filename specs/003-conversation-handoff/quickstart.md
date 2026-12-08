@@ -96,3 +96,46 @@ docker compose restart api   # then the status question finds no handoff
 
 Expected: one `created: true`, nine `created: false`, one protocol. After the restart the handoff
 is gone (documented: in memory, per process).
+
+## Validation notes
+
+### T051: manual H2–H6 run (2026-12-08)
+
+Run against `docker compose up --build` (one uvicorn worker) with a real OpenAI key; the served
+API version was `0.3.0`. Every item below was **directly observed** in the responses of that run.
+All checks passed.
+
+| Check | Observed result |
+|-------|-----------------|
+| H2 with history | "e no débito?" → a self-contained customer_support task for debit on 2026-12-07; the agent called `get_sales_statement(payment_method=debit)`; the answer gave R$ 137,63 in 5 sales |
+| H2 without history | Clarification question, no tool call |
+| H3 | History with a CPF and an injection phrase, then a Pix question → normal answer, no refusal notice; `guardrails` had `personal_data/mask/history` (1) and `injection/removal/history` (2) |
+| H3, indirect other merchant | "E os recebimentos dele?" after a history mentioning `cliente3003` → `decline`, no agents, other-merchant notice; the decision reason cites the identifier found only in the history |
+| H4, request | `cliente1988` "Quero falar com um atendente" → `HD-000001`, `created: true` |
+| H4, repeat | Same request → `HD-000001`, `created: false` (the model called `create_handoff` directly and the code returned the existing handoff) |
+| H4, status | Only `get_open_handoff` called |
+| H4, status with no handoff | `cliente2002` → `handoff` null, answer ends with the fixed offer |
+| H4, unknown account | `cliente2024` status → account not found, agent failed, no offer |
+| H5, unresolved | `cliente2002` "Isso não resolveu." → `acknowledge`, no agents, fixed acknowledgement plus offer, 1.6 s |
+| H5, confirmation | "Sim, quero." after the offer → confirmation, `HD-000002`, `created: true`, with a useful case summary |
+| H5, no offer | Bare "sim" without the offer in history → clarification, no handoff |
+| H6, concurrency | 10 concurrent requests for `cliente3003` → all `HD-000003`, exactly one `created: true` |
+| H6, restart | After `docker compose restart api`, the status question for `cliente3003` → `handoff` null, no open handoff, fixed offer; `HD-000003` is gone |
+
+### Documented implementation properties (not observed in this run)
+
+These come from the design and the automated suite (H1), not from the manual run:
+
+- Handoffs are kept in memory, per process (FR-028); a restart or a second worker loses or
+  splits them. H6's restart result is consistent with this.
+- The handoff is **simulated**: no human support system is integrated. Generated answers mention
+  follow-up through the registered channel, but nothing is actually sent to anyone.
+- A forged offer in client-supplied history is accepted (documented limitation, covered in
+  `tests/integration/test_handoff.py`).
+
+### Possible future improvements (not blocking)
+
+- The personality layer sometimes repeats the other-merchant refusal.
+- The refusal notice reads as contradictory when the rest of the message is answered.
+- Wording varies between "encaminhamento" and "chamado"/"atendimento".
+- Response latency was 6–24 s.

@@ -166,7 +166,7 @@ offer.
 - [X] T048 [P] Update README.md: how to send `history` (format, limits, last 6 used), the handoff flow (request, offer and "sim", status, one open per merchant), that handoffs are simulated (no team, no notification, lost on restart, per-process store, one uvicorn worker), the forged-history limitation (a confirmation is not authenticated consent), the `ESCALATION_MODEL` setting and version 0.3.0 (FR-031)
 - [X] T049 [P] Add a cross-file SC-005 check in tests/integration/test_history.py or test_handoff.py: one request with CPF, card, phone, injection phrase and API key in history plus a handoff creation, asserting with the leak spy that nothing appears in any model input, response, log or stored summary
 - [X] T050 Run `make lint` and `make test`; confirm the suite (449 existing + new) passes with sockets blocked in under 2 minutes (SC-007) and every acceptance scenario is mapped as in the quickstart H1 table
-- [ ] T051 Run quickstart H2–H6 manually against `docker compose up --build` with an OpenAI key and record the results in specs/003-conversation-handoff/quickstart.md (validation notes section)
+- [X] T051 Run quickstart H2–H6 manually against `docker compose up --build` with an OpenAI key and record the results in specs/003-conversation-handoff/quickstart.md (validation notes section)
 
 ---
 
