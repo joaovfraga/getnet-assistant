@@ -150,12 +150,12 @@ offer.
 
 ### Tests for User Story 3 ⚠️
 
-- [ ] T045 [US3] Write tests/integration/test_unknown_account.py: AS1 public question ("qual a diferença entre a Get Clássica e a Get Smart?") answered from retrieved sources; AS2 sales, receivables, terminals, profile → account-not-found answer suggesting checking the identifier, no invented data, no offer; AS3 "quero falar com um atendente" and "qual o status do meu chamado?" → not found, nothing stored, no offer, `handoff` null; "isso não resolveu" from an unknown account → `acknowledge` path, no agent, no offer, `handoff` null (FR-029, research R7)
+- [X] T045 [US3] Write tests/integration/test_unknown_account.py: AS1 public question ("qual a diferença entre a Get Clássica e a Get Smart?") answered from retrieved sources; AS2 sales, receivables, terminals, profile → account-not-found answer suggesting checking the identifier, no invented data, no offer; AS3 "quero falar com um atendente" and "qual o status do meu chamado?" → not found, nothing stored, no offer, `handoff` null; "isso não resolveu" from an unknown account → `acknowledge` path, no agent, no offer, `handoff` null (FR-029, research R7)
 
 ### Implementation for User Story 3
 
-- [ ] T046 [US3] In src/getnet_assistant/agents/personality.py read `merchant_exists` from `state["merchant_context"].exists` (set by the router on every path that reaches the offer step, including `acknowledge`; no second repository call) and pass it to `needs_handoff_offer`, replacing the US2 placeholder; make the `merchant_not_found` fallback and model path never append the offer
-- [ ] T047 [US3] In src/getnet_assistant/agents/escalation.py make `classify` return `failed`/`merchant_not_found` with `handoff=None` for any `merchant_not_found` run, and add the escalation case to the existing `merchant_not_found` fixed text in src/getnet_assistant/agents/personality.py (FR-029). Run `uv run pytest tests/integration/test_unknown_account.py` and the full suite.
+- [X] T046 [US3] In src/getnet_assistant/agents/personality.py read `merchant_exists` from `state["merchant_context"].exists` (set by the router on every path that reaches the offer step, including `acknowledge`; no second repository call) and pass it to `needs_handoff_offer`, replacing the US2 placeholder; make the `merchant_not_found` fallback and model path never append the offer
+- [X] T047 [US3] In src/getnet_assistant/agents/escalation.py make `classify` return `failed`/`merchant_not_found` with `handoff=None` for any `merchant_not_found` run, and add the escalation case to the existing `merchant_not_found` fixed text in src/getnet_assistant/agents/personality.py (FR-029). Run `uv run pytest tests/integration/test_unknown_account.py` and the full suite.
 
 **Checkpoint**: all three stories are independently functional.
 

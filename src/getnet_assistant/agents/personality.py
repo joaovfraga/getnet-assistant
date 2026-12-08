@@ -53,7 +53,8 @@ NOTES = {
     ),
     "merchant_not_found": (
         "No merchant account was found for this user identifier: say that no account was found "
-        "for this identifier and give no account data."
+        "for this identifier, suggest checking the identifier used, and give no account data. "
+        "No handoff to a specialist could be read or opened for it (no protocol exists)."
     ),
     "not_found_in_kb": (
         "The information was not found in Getnet's knowledge base: say it was not found and "
@@ -249,7 +250,12 @@ def finalize_answer(
     answer = "\n\n".join(part for part in [*notices, text.strip()] if part)
 
     # 5. Handoff offer (spec 003 FR-022): a fixed text, once, as the last paragraph
-    if needs_handoff_offer(decision, state, merchant_exists=True) and not has_handoff_offer(answer):
+    # The router loaded the account context on every path that can reach the offer (US3)
+    merchant = state.get("merchant_context")
+    exists = merchant.exists if merchant is not None else True
+    if needs_handoff_offer(decision, state, merchant_exists=exists) and not has_handoff_offer(
+        answer
+    ):
         answer = "\n\n".join(
             part for part in [answer, notice("handoff_offer", decision.language)] if part
         )
