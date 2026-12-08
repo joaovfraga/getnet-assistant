@@ -20,6 +20,7 @@ from getnet_assistant.graph.state import (
     sum_usage,
 )
 from getnet_assistant.guardrails.findings import GuardrailFinding, finding, merge
+from getnet_assistant.guardrails.injection import remove_secrets
 from getnet_assistant.guardrails.pii import SensitiveValues, mask_answer, mask_data_counted
 
 _AGENT_ORDER = {"customer_support": 0, "knowledge": 1}
@@ -108,22 +109,35 @@ def decision_view(decision: RouterDecision) -> DecisionView:
 
 
 class ResponseScrub:
-    """The last check over every public text field written by a model (research R8): personal
-    data by the answer rules; tool-call arguments by the full masking rules (what was sent)."""
+    """The last check over every public text field written by a model (research R8): secrets
+    become `[removed]`; personal data by the answer rules, and tool-call arguments by the full
+    masking rules (what was sent)."""
 
-    def __init__(self, sensitive: SensitiveValues | None) -> None:
+    def __init__(self, sensitive: SensitiveValues | None, settings: Any = None) -> None:
         self.sensitive = sensitive or SensitiveValues()
+        self.settings = settings
         self.counts: Counter[str] = Counter()
 
+    def _secrets(self, value: str) -> str:
+        cleaned, count = remove_secrets(value, self.settings)
+        self.counts["secret"] += count
+        return cleaned
+
     def text(self, value: str) -> str:
-        masked, count = mask_answer(value, self.sensitive)
+        masked, count = mask_answer(self._secrets(value), self.sensitive)
         self.counts["personal_data"] += count
         return masked
 
-    def arguments(self, value: dict[str, Any]) -> dict[str, Any]:
-        masked, count = mask_data_counted(value)
-        self.counts["personal_data"] += count
-        return masked
+    def arguments(self, value: Any) -> Any:
+        if isinstance(value, str):
+            masked, count = mask_data_counted(self._secrets(value))
+            self.counts["personal_data"] += count
+            return masked
+        if isinstance(value, dict):
+            return {key: self.arguments(item) for key, item in value.items()}
+        if isinstance(value, list | tuple):
+            return [self.arguments(item) for item in value]
+        return value
 
     def source(self, source: Source) -> Source:
         return source.model_copy(update={"title": self.text(source.title)})
@@ -143,7 +157,10 @@ class ResponseScrub:
         )
 
     def findings(self) -> list[GuardrailFinding]:
-        return finding("personal_data", "mask", "response", self.counts["personal_data"])
+        return [
+            *finding("personal_data", "mask", "response", self.counts["personal_data"]),
+            *finding("secret", "removal", "response", self.counts["secret"]),
+        ]
 
 
 def _report(result: AgentResult, scrub: ResponseScrub | None = None) -> AgentReport:
@@ -183,6 +200,7 @@ def build_chat_response(
     trace_id: str,
     latency_ms: int,
     sensitive: SensitiveValues | None = None,
+    settings: Any = None,
 ) -> ChatResponse:
     """Build the HTTP 200 body from a final (or fallback-completed) graph state.
 
@@ -200,7 +218,7 @@ def build_chat_response(
         *(r.usage for r in findings),
         state.get("personality_usage"),
     )
-    scrub = ResponseScrub(sensitive)
+    scrub = ResponseScrub(sensitive, settings)
     view = scrub.decision(decision_view(decision))
     agents = [_report(r, scrub) for r in ordered_findings(findings)]
     sources = [scrub.source(s) for s in state.get("cited_sources") or []]

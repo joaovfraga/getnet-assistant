@@ -24,6 +24,7 @@ from getnet_assistant.graph.state import (
     TokenUsage,
 )
 from getnet_assistant.guardrails.findings import GuardrailFinding, finding
+from getnet_assistant.guardrails.injection import find_secrets
 from getnet_assistant.guardrails.notices import notice
 from getnet_assistant.guardrails.pii import mask_answer
 from getnet_assistant.prompts import load_prompt
@@ -190,7 +191,17 @@ def finalize_answer(
     agent_findings = [] if decision.action != "execute" else list(state.get("findings") or [])
     text = body
 
-    # 1. Secrets (US3)
+    # 1. Secrets (US3, FR-020): a model answer with a secret is discarded for the fallback; a
+    # fallback that still has one becomes the fixed safe message. No retry, no model call.
+    secrets = find_secrets(text, ctx.settings)
+    if secrets:
+        findings += finding("secret", "removal", "answer", secrets)
+        if origin == "model":
+            text = fallback_answer(decision, list(state.get("findings") or []))
+            origin = "fallback"
+        if find_secrets(text, ctx.settings):
+            text = TEMPLATES.get(decision.language, TEMPLATES["pt"])["nothing"]
+            origin = "fallback"
 
     # 2. Citations (US4)
     cited = dedup_sources(agent_findings)
@@ -201,6 +212,9 @@ def finalize_answer(
 
     # 4. Notices (US1, US3): fixed texts, each in its own paragraph, never edited afterwards
     notices: list[str] = []
+    if int(state.get("injection_removed") or 0) > 0:  # the refusal comes first
+        notices.append(notice("refused_instruction", decision.language))
+        findings += finding("injection", "refusal", "answer")
     if decision.action == "decline" and decision.intent != REFUSED_INSTRUCTION:
         findings += finding("other_merchant", "notice", "answer")  # the body is the notice
     elif _needs_other_merchant_notice(decision, state, agent_findings):

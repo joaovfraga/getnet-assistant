@@ -119,7 +119,12 @@ async def chat(body: ChatRequest, request: Request) -> JSONResponse:
     latency_ms = int((time.perf_counter() - started) * 1000)
     try:
         response = build_chat_response(
-            state, request_id, trace_id, latency_ms, sensitive=context.sensitive
+            state,
+            request_id,
+            trace_id,
+            latency_ms,
+            sensitive=context.sensitive,
+            settings=settings,
         )
     except ValueError:
         if isinstance(failure, TimeoutError):
