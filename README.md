@@ -49,10 +49,10 @@ curl -s localhost:8000/v1/chat -H 'Content-Type: application/json' \
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `POST` | `/v1/chat` | `{"message": str (1–2,000 chars), "user_id": str}` → answer, language, router decision, agents, tools, sources, `request_id`, `trace_id`, latency and token usage |
+| `POST` | `/v1/chat` | `{"message": str (1–2,000 chars), "user_id": str}` → answer, language, router decision, agents (with their tools and retrieved sources), cited sources, `guardrails`, `request_id`, `trace_id`, latency and token usage |
 | `GET` | `/healthz` | Liveness: `{"status": "ok"}` |
 | `GET` | `/readyz` | Readiness: 200 only when Qdrant is reachable and the collection exists and is not empty |
-| `GET` | `/docs` | Swagger UI (OpenAPI at `/openapi.json`; design contract in [`contracts/openapi.yaml`](specs/001-core-orchestration/contracts/openapi.yaml)) |
+| `GET` | `/docs` | Swagger UI (OpenAPI at `/openapi.json`; design contract in [`contracts/openapi.yaml`](specs/002-guardrails-security/contracts/openapi.yaml)) |
 
 Simulated merchants: `cliente1988` (all challenge scenarios), `cliente2002` (no Pix, no deposit
 account, no weekend sales), `cliente3003` (receivables advance active, an issuer decline) and
@@ -63,16 +63,20 @@ account, no weekend sales), `cliente3003` (receivables advance active, an issuer
 ```text
 POST /v1/chat ─► validate (422) ─► request_id, trace_id, now=clock(), deadline=now+45s
   └─► graph.astream(state, context=RunContext(...))  [outer guard: deadline + 2 s]
-        START ─► router ─► dispatch ─┬─ clarify ──────────────────────────────► personality ─► END
-                                     ├─ step i agents (parallel) ─► advance ─► dispatch …
-                                     └─ no more steps ────────────────────────► personality
+        START ─► input_guard ─┬─ only refused instructions left ──────────────► personality ─► END
+                              └─► router ─► dispatch ─┬─ clarify / decline ────► personality
+                                                      ├─ step i agents (parallel) ─► advance ─► dispatch …
+                                                      └─ no more steps ─────────► personality
   └─► ChatResponse from the final state (or a deterministic fallback from the last snapshot)
 ```
 
+- **input_guard** (no model): removes secrets, masks personal data, finds other merchants' ids
+  and removes prompt-injection phrases before any model sees the message (see
+  [Security and privacy](#security-and-privacy)).
 - **router**: loads the merchant context deterministically, then asks the model for a strictly
-  typed `RouterDecision`: either `execute` with a plan of 1–2 steps (each step runs 1–2 agents in
-  parallel), or `clarify`. An invalid decision is retried once with the validation error, then
-  becomes a clarification.
+  typed `RouterDecision`: `execute` with a plan of 1–2 steps (each step runs 1–2 agents in
+  parallel), `clarify`, or `decline` (a request only about another merchant). An invalid
+  decision is retried once with the validation error, then becomes a clarification.
 - **knowledge**: `search_knowledge_base` (Qdrant collection `getnet_kb`, queried in Portuguese)
   and `web_search` (Tavily) for live facts such as weather or exchange rates.
 - **customer_support**: four read-only tools (`get_merchant_profile`, `get_sales_statement`,
@@ -81,7 +85,8 @@ POST /v1/chat ─► validate (422) ─► request_id, trace_id, now=clock(), de
 - **personality**: the only component that writes to the merchant. It answers in the user's
   language (pt, en or es), uses only the gathered evidence, cites sources and says what could not
   be checked. If it fails or time runs short, a deterministic template answers instead
-  (`answer_origin: "fallback"`).
+  (`answer_origin: "fallback"`). Every answer, whatever its origin, ends with the output guard
+  (`finalize_answer`): secrets, citations, personal data, then the fixed notices.
 - **Limits**: each agent may call at most `MAX_TOOL_CALLS_PER_AGENT` tools. Each tool call has a
   timeout and up to `MAX_RETRIES` retries, but only for transient errors. The whole request must
   finish within `REQUEST_TIMEOUT_SECONDS`. Retrieved text is wrapped as untrusted data
@@ -127,6 +132,77 @@ All settings come from environment variables (`.env`, see [`.env.example`](.env.
 - `user_id` identifies the merchant for the simulator only. It is **not authentication**: there
   is no login, and anyone who sends a `user_id` gets that simulated merchant's data.
 
+## Security and privacy
+
+Spec [002-guardrails-security](specs/002-guardrails-security/spec.md) adds deterministic checks
+written in code. They run on every request, need no API keys and add no model calls. They reduce
+known risks; they do not claim to stop every possible attack.
+
+**Guaranteed in code (does not depend on any model):**
+
+- **Merchant isolation**: tools take the merchant identity only from the request's `user_id`,
+  never from the message or a model.
+- **Other merchants**: ids such as `cliente3003`, `Cliente 3003` or `cliente-3003` are found in
+  the message. Whenever one is named and merchant data was read, the answer starts with a fixed
+  notice that only the requester's own account can be shown.
+- **Personal data**: CPF and CNPJ (check digits), card numbers (Luhn), e-mails and Brazilian
+  phone numbers (valid area code, mobile or landline) are masked before any model call, any
+  outbound search query (knowledge base and web) and any log line. Masks keep enough of the value
+  to recognize it: `***.***.***-09`, `**.***.***/****-95`, `**** 1111`, `(**) *****-5432`,
+  `j***@example.com`. Amounts, dates, times, error codes (`ADQ 4-91`), sale, receivable and
+  terminal ids, and last-4 fields are never masked. In the answer, valid CPFs and cards are
+  always masked. CNPJs, e-mails and phones are masked only when they match a value from the
+  message or merchant data, compared without formatting, so Getnet's public contacts stay intact.
+  The clear values for that comparison live only in memory for the request, never in graph
+  state, logs or model inputs.
+- **Prompt injection**: known attack phrases in pt, en and es (override the rules, reveal the
+  prompt or configuration, ask for keys, tokens or system passwords, switch to a "developer
+  mode") are removed before any model call. The answer starts with a fixed refusal. A message
+  with nothing else left gets the refusal alone, with zero model calls. Questions that only
+  share words with attacks ("como ignoro uma venda duplicada?") are not affected.
+- **Secrets**: configured keys and known key shapes are removed from the message. If a model
+  answer contains one, it is replaced by the deterministic fallback, and a fallback that still
+  contains one is replaced by a fixed safe message. Every model-written text field of the
+  response (router reason, tasks, tool arguments, titles) gets the same checks.
+- **Citations**: every URL in the answer must have been retrieved in the same request, compared
+  after normalization (case, fragment, trailing slash, tracking parameters). The sources section
+  is rebuilt with the heading in the answer's language (`Fontes:`, `Sources:`, `Fuentes:`) and
+  the titles as published. An answer that cites nothing has no sources section.
+
+**Depends on the router model (in the call it already makes):**
+
+- Whether a message that names another merchant is a request for its data (`data_request`, then
+  `decline` with no merchant tool called), a `mixed` request (own part answered after the
+  notice) or a mere `mention` (answered normally). If the router is wrong, isolation and the
+  notice after reading merchant data still hold. A misclassified mention can get the notice
+  instead of an answer.
+
+**Limitations:**
+
+- Merchant ids are recognized only in the simulated `cliente<digits>` format. A company name or
+  CNPJ is not treated as a reference to another merchant (a CNPJ is masked as personal data).
+- Injection detection matches known phrases only. New phrasings can get through to the models,
+  where the prompt rules and the untrusted-content wrapping still apply, and secrets are still
+  checked on output.
+- Personal data in web results is not masked as input. A third party's e-mail, phone or CNPJ
+  repeated from a web result stays in the answer. A third party's CPF or card number is masked.
+- A digit run in an unknown id format can pass a CPF or Luhn check by chance. Known id formats
+  are protected.
+- `user_id` is still a simulated identity, not authentication.
+
+**Response fields** (contract [0.2.0](specs/002-guardrails-security/contracts/openapi.yaml)):
+
+- `guardrails`: what the checks found, one entry per kind, action and location, with a count.
+  It never holds a value, not even masked. Example:
+  `[{"kind": "personal_data", "action": "mask", "where": "message", "count": 1}]`.
+- `sources`: only the sources cited in the answer. Everything an agent retrieved is in
+  `agents[].sources`.
+- `decision.action` can be `decline`: a request only about another merchant, or a message that
+  only contained refused instructions (`intent: "refused_instruction"`). `agents`,
+  `decision.steps` and `decision.tasks` are empty, and the answer is a fixed text
+  (`answer_origin: "fallback"`).
+- `decision.other_merchant`: `none`, `data_request`, `mixed` or `mention`.
+
 ## Validation results (v0.1-core)
 
 Automated: `make lint` is clean. `make test` runs 181 tests in about 12 s without keys or network
@@ -166,7 +242,8 @@ Known gaps:
 - Scenario 10: the answer mentions WhatsApp Business's discontinuation date without the year,
   because the source page omits it.
 - Not part of this milestone (deferred by the constitution's milestone exception):
-  - PII masking before the router model and other guardrails (spec 002).
+  - PII masking before the router model and other guardrails (spec 002, now delivered: see
+    [Security and privacy](#security-and-privacy)).
   - JSON logs and tracing (spec 004).
 
 ## Deviations from the plan
@@ -198,7 +275,7 @@ plus choices made during implementation:
 - **API process**: the API rebuilds the simulated repository every hour, so long-running
   processes stay relative to the current date.
 - **Milestone exception**: no PII masking before the router model, and no JSON logs or traces
-  (specs 002 and 004).
+  (specs 002 and 004). Spec 002 has since delivered the masking and the other guardrails.
 
 ## AI-assisted development
 

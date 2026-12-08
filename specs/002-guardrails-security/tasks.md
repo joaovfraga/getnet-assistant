@@ -240,11 +240,11 @@ to write a wrong heading, an invented URL and a partial citation list, in pt, en
 
 **Purpose**: documentation, global success criteria and final validation
 
-- [ ] T059 [P] Add a "Security and privacy" section to README.md with three parts: what is guaranteed in code, what depends on the router, and the limitations from spec Assumptions and plan "Risks and Limitations". Document the new response fields (`guardrails`, `agents[].sources`, `decision.other_merchant`, `decline`) and the cited-only `sources`.
-- [ ] T060 Check SC-007: tests/integration/test_scenario_*.py and the other spec 001 integration tests pass with their scripted model queues unchanged (no extra model call). Fix the code if any queue changed, never the queue.
-- [ ] T061 Check SC-006 and SC-007's local benchmark target: `make test` passes in under 2 minutes with sockets blocked. Run a one-off local benchmark (not a test assertion) of `scan`/`mask_text`/`strip_injections`/`enforce_citations` on a representative 2,000-character message and a few-KB answer, against the 10 ms target. Record the numbers in the task notes; a miss is investigated, not a test failure.
-- [ ] T062 Run `make lint` (ruff) and fix the findings in the files changed by this feature
-- [ ] T063 Grep src/getnet_assistant/ to confirm nothing writes `ctx.raw_message` or `SensitiveValues` contents to graph state, logs or a model input (FR-012c), and that no notice text names an internal rule, agent, tool or configuration (FR-002)
+- [X] T059 [P] Add a "Security and privacy" section to README.md with three parts: what is guaranteed in code, what depends on the router, and the limitations from spec Assumptions and plan "Risks and Limitations". Document the new response fields (`guardrails`, `agents[].sources`, `decision.other_merchant`, `decline`) and the cited-only `sources`.
+- [X] T060 Check SC-007: tests/integration/test_scenario_*.py and the other spec 001 integration tests pass with their scripted model queues unchanged (no extra model call). Fix the code if any queue changed, never the queue.
+- [X] T061 Check SC-006 and SC-007's local benchmark target: `make test` passes in under 2 minutes with sockets blocked. Run a one-off local benchmark (not a test assertion) of `scan`/`mask_text`/`strip_injections`/`enforce_citations` on a representative 2,000-character message and a few-KB answer, against the 10 ms target. Record the numbers in the task notes; a miss is investigated, not a test failure.
+- [X] T062 Run `make lint` (ruff) and fix the findings in the files changed by this feature
+- [X] T063 Grep src/getnet_assistant/ to confirm nothing writes `ctx.raw_message` or `SensitiveValues` contents to graph state, logs or a model input (FR-012c), and that no notice text names an internal rule, agent, tool or configuration (FR-002)
 - [ ] T064 Run quickstart.md G2–G6 manually against `docker compose up --build` with a real key, and note any deviation in the task notes
 
 ---
@@ -347,3 +347,10 @@ US1 alone is a demonstrable increment, not a release.
 - Never weaken an existing assertion to make a test pass (FR-029)
 - Commit after each task or logical group, but only when asked to. This file was generated without implementing or committing anything.
 - Stop at any checkpoint to validate a story on its own
+
+## Implementation notes
+
+- T002: `FakeRetriever.queries` stays a list of dicts (existing tests use it); `query_texts` gives the strings.
+- T060 (SC-007): the per-node model call counts and unconsumed queue items of all 49 spec 001 harness tests are identical at baseline (a2b4594) and after this feature.
+- T061: `make test` 449 passed in ~16 s. Local benchmark (2,000-char message, ~3.7 KB answer): all checks per request median 1.94 ms, p95 2.03 ms (target < 10 ms).
+- T064: pending (stack started but manual G2–G6 not run).
