@@ -6,6 +6,10 @@ validation error appended, then the decision falls back to a clarification (FR-0
 
 Spec 002: the prompt lists the other-merchant ids found by code, and the request-dependent rules
 of contracts/router-decision.schema.json (rules 6 to 8) are applied after parsing.
+
+Spec 003: with history, the human message is the sanitized history block followed by the current
+message (unchanged without history). Rules 6 to 8 run over the message ids plus the ids found only
+in the history (research R4).
 """
 
 from __future__ import annotations
@@ -16,6 +20,7 @@ from typing import Any
 from langchain_core.messages import AIMessage, BaseMessage, HumanMessage, SystemMessage
 from pydantic import ValidationError
 
+from getnet_assistant.agents.base import history_block
 from getnet_assistant.agents.customer_support import date_values
 from getnet_assistant.graph.context import RunContext
 from getnet_assistant.graph.limits import CallError, call_with_limits
@@ -154,10 +159,20 @@ def _parse(output: Any) -> tuple[RouterDecision | None, str | None, str]:
         return None, details, raw_text
 
 
+def router_input(state: GraphState) -> str:
+    """The human message: unchanged without history; history block + current message with it."""
+    history = list(state.get("history") or [])
+    if not history:
+        return state["message"]
+    return f"{history_block(history)}\n\nCurrent message:\n{state['message']}"
+
+
 async def router_node(state: GraphState, runtime) -> dict:
     ctx: RunContext = runtime.context
     message = state["message"]
     other_ids = list(state.get("other_merchant_ids") or [])
+    history_ids = list(state.get("history_other_merchant_ids") or [])
+    detected_ids = sorted({*other_ids, *history_ids})  # rules 6-8 over message ∪ history-only
     try:
         merchant_context = ctx.repository.get_context(ctx.user_id)
     except Exception:
@@ -170,13 +185,14 @@ async def router_node(state: GraphState, runtime) -> dict:
             **date_values(state),
             merchant_context=_merchant_summary(merchant_context),
             other_merchant_ids=", ".join(other_ids) or "none",
+            history_other_merchant_ids=", ".join(history_ids) or "none",
         )
         model = ctx.models["router"].with_structured_output(
             ROUTER_SCHEMA, method="json_schema", strict=True, include_raw=True
         )
         messages: list[BaseMessage] = [
             SystemMessage(content=prompt),
-            HumanMessage(content=message),
+            HumanMessage(content=router_input(state)),
         ]
         for _ in range(MAX_ATTEMPTS):
             try:
@@ -195,7 +211,7 @@ async def router_node(state: GraphState, runtime) -> dict:
                 usage = sum_usage(usage, TokenUsage.from_metadata(raw.usage_metadata))
             decision, error, raw_text = _parse(output)
             if decision is not None:
-                decision, error = apply_context_rules(decision, other_ids)
+                decision, error = apply_context_rules(decision, detected_ids)
             if decision is not None:
                 break
             reason = "router_output_invalid"

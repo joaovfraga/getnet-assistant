@@ -21,6 +21,7 @@ from getnet_assistant.api.errors import (
     request_id_of,
 )
 from getnet_assistant.api.models import (
+    HISTORY_USED_ITEMS,
     ChatRequest,
     ChatResponse,
     ErrorResponse,
@@ -67,6 +68,8 @@ async def chat(body: ChatRequest, request: Request) -> JSONResponse:
         raw_message=body.message,
         sensitive=SensitiveValues(),
         handoffs=deps.handoffs,
+        # Spec 003 (FR-006): only the last 6 items leave the request body
+        raw_history=tuple(body.history[-HISTORY_USED_ITEMS:]),
     )
     # The raw message stays in the run context; input_guard writes the checked one to state.
     initial: dict[str, Any] = {

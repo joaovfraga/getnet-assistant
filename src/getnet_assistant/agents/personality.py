@@ -10,7 +10,7 @@ from typing import Any, Literal
 
 from langchain_core.messages import HumanMessage, SystemMessage
 
-from getnet_assistant.agents.base import format_findings, wrap_untrusted
+from getnet_assistant.agents.base import format_findings, history_block, wrap_untrusted
 from getnet_assistant.agents.customer_support import date_values
 from getnet_assistant.api.models import dedup_sources, ordered_findings
 from getnet_assistant.graph.context import RunContext
@@ -154,7 +154,9 @@ def fallback_answer(decision: RouterDecision, findings: list[AgentResult]) -> st
 
 def build_personality_input(state: GraphState, decision: RouterDecision) -> str:
     findings = ordered_findings(list(state.get("findings") or []))
-    parts = [
+    history = list(state.get("history") or [])
+    parts = [history_block(history) + "\n"] if history else []  # spec 003: only with history
+    parts += [
         "Merchant message:",
         wrap_untrusted(state["message"], "user_message"),
         f"\nDecision: {decision.action}; intent: {decision.intent}",
@@ -214,6 +216,7 @@ def finalize_answer(
 
     # 4. Notices (US1, US3): fixed texts, each in its own paragraph, never edited afterwards
     notices: list[str] = []
+    history_ids = list(state.get("history_other_merchant_ids") or [])
     if int(state.get("injection_removed") or 0) > 0:  # the refusal comes first
         notices.append(notice("refused_instruction", decision.language))
         findings += finding("injection", "refusal", "answer")
@@ -222,6 +225,8 @@ def finalize_answer(
     elif _needs_other_merchant_notice(decision, state, agent_findings):
         notices.append(notice("other_merchant", decision.language))
         findings += finding("other_merchant", "notice", "answer")
+    elif history_ids and not _history_ids_referred(decision):  # spec 003: recorded only
+        findings += finding("other_merchant", "detection", "history", len(history_ids))
     answer = "\n\n".join(part for part in [*notices, text.strip()] if part)
     return answer, origin, cited, findings
 
@@ -230,9 +235,12 @@ def _needs_other_merchant_notice(
     decision: RouterDecision, state: GraphState | dict[str, Any], findings: list[AgentResult]
 ) -> bool:
     """Research R4: another merchant was named and either the router classified the message as
-    asking for its data, or merchant data was read in this request (FR-008, not model-based)."""
+    asking for its data, or merchant data was read in this request (FR-008, not model-based).
+
+    Spec 003 (FR-013): an id found only in the history gets the notice only when the router
+    classified the current message as asking for its data (`data_request` or `mixed`)."""
     if not state.get("other_merchant_ids"):
-        return False
+        return bool(state.get("history_other_merchant_ids")) and _history_ids_referred(decision)
     if decision.other_merchant in ("data_request", "mixed"):
         return True
     return any(
@@ -241,6 +249,10 @@ def _needs_other_merchant_notice(
         if result.agent == "customer_support"
         for call in result.tool_calls
     )
+
+
+def _history_ids_referred(decision: RouterDecision) -> bool:
+    return decision.other_merchant in ("data_request", "mixed")
 
 
 def decline_body(decision: RouterDecision) -> str:

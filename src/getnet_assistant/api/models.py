@@ -5,7 +5,14 @@ from __future__ import annotations
 from collections import Counter
 from typing import Annotated, Any, Literal
 
-from pydantic import BaseModel, ConfigDict, Field, StringConstraints
+from pydantic import (
+    BaseModel,
+    ConfigDict,
+    Field,
+    StringConstraints,
+    ValidationInfo,
+    field_validator,
+)
 
 from getnet_assistant.graph.state import (
     AgentName,
@@ -27,6 +34,36 @@ from getnet_assistant.guardrails.pii import SensitiveValues, mask_answer, mask_d
 _AGENT_ORDER = {"customer_support": 0, "knowledge": 1, "escalation": 2}
 
 
+MESSAGE_MAX_CHARS = 2000
+HISTORY_MAX_ITEMS = 20
+HISTORY_USED_ITEMS = 6  # only the last 6 items are used (FR-006)
+
+
+class HistoryItem(BaseModel):
+    """A previous turn sent by the client (spec 003). Untrusted, never stored or returned."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    role: Literal["user", "assistant"]
+    content: Annotated[
+        str,
+        StringConstraints(strip_whitespace=True, min_length=1, max_length=8000),
+        Field(
+            description=(
+                "Stripped before the length check. A `user` item has at most 2000 characters "
+                "(the `message` limit); an `assistant` item at most 8000."
+            )
+        ),
+    ]
+
+    @field_validator("content")
+    @classmethod
+    def _user_item_length(cls, value: str, info: ValidationInfo) -> str:
+        if info.data.get("role") == "user" and len(value) > MESSAGE_MAX_CHARS:
+            raise ValueError(f"a user item must have at most {MESSAGE_MAX_CHARS} characters")
+        return value
+
+
 class ChatRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
@@ -40,6 +77,14 @@ class ChatRequest(BaseModel):
         StringConstraints(min_length=1, max_length=64, pattern=r"^[A-Za-z0-9_.-]+$"),
         Field(description="Simulated merchant identifier. Never taken from the message."),
     ]
+    history: list[HistoryItem] = Field(
+        default=[],
+        max_length=HISTORY_MAX_ITEMS,
+        description=(
+            "Previous turns, oldest first, kept by the client. Absent and empty are equivalent. "
+            "Only the last 6 items are used."
+        ),
+    )
 
 
 class DecisionView(BaseModel):

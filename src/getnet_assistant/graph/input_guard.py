@@ -3,14 +3,20 @@
 It reads the raw message from `RunContext` and writes only the checked message to graph state.
 Steps, in order: secrets → personal data → other merchants → injection (plan.md "Request flow").
 No model is called here.
+
+Spec 003 (research R2): the used history items go through the same four checks, in the same
+order, through the same helper. Only the checked turns reach state. A violation found only in
+the history is recorded (where="history") and removed, and never decides the action (FR-012).
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 from getnet_assistant.graph.context import RunContext
-from getnet_assistant.graph.state import GraphState, RouterDecision
-from getnet_assistant.guardrails.findings import GuardrailFinding, finding
-from getnet_assistant.guardrails.injection import remove_secrets, strip_injections
+from getnet_assistant.graph.state import GraphState, HistoryTurn, RouterDecision
+from getnet_assistant.guardrails.findings import FindingWhere, GuardrailFinding, finding
+from getnet_assistant.guardrails.injection import InputGuardResult, remove_secrets, strip_injections
 from getnet_assistant.guardrails.merchants import find_other_ids
 from getnet_assistant.guardrails.pii import mask_text
 
@@ -20,27 +26,58 @@ REFUSED_INSTRUCTION = "refused_instruction"
 REFUSED_REASON = "The message only contained instructions the assistant does not follow."
 
 
-async def input_guard_node(state: GraphState, runtime) -> dict:
-    ctx: RunContext = runtime.context
-    text = ctx.raw_message
-    findings: list[GuardrailFinding] = []
+@dataclass
+class _Checked:
+    text: str  # the checked text: secrets removed, personal data masked, attack phrases removed
+    findings: list[GuardrailFinding]
+    other_ids: list[str]
+    injection: InputGuardResult
 
-    # 1. Secrets (US3, FR-020a): removed before anything else reads the message
+
+def _check(text: str, where: FindingWhere, ctx: RunContext) -> _Checked:
+    """The four 002 checks in their order; clear personal values are recorded in ctx.sensitive."""
+    findings: list[GuardrailFinding] = []
+    # 1. Secrets (US3, FR-020a): removed before anything else reads the text
     text, secrets = remove_secrets(text, ctx.settings)
-    findings += finding("secret", "removal", "message", secrets)
+    findings += finding("secret", "removal", where, secrets)
     # 2. Personal data (US2): only the masked text goes on; clear values stay in ctx.sensitive
     text, counts = mask_text(text, record=ctx.sensitive)
-    findings += finding("personal_data", "mask", "message", sum(counts.values()))
+    findings += finding("personal_data", "mask", where, sum(counts.values()))
     # 3. Other merchants (US1): detected in code, classified by the router
     other_ids = find_other_ids(text, ctx.user_id)
     # 4. Injection (US3): attack phrases removed before any model call (FR-018)
     result = strip_injections(text)
-    findings += finding("injection", "removal", "message", result.removed)
+    findings += finding("injection", "removal", where, result.removed)
+    return _Checked(result.text, findings, other_ids, result)
+
+
+async def input_guard_node(state: GraphState, runtime) -> dict:
+    ctx: RunContext = runtime.context
+    message = _check(ctx.raw_message, "message", ctx)
+    findings = list(message.findings)
+    result = message.injection
+
+    # Spec 003: the used history items (only the last 6 are in the context)
+    history: list[HistoryTurn] = []
+    history_ids: set[str] = set()
+    for item in ctx.raw_history:
+        checked = _check(item.content, "history", ctx)
+        findings += checked.findings
+        history_ids.update(checked.other_ids)
+        if not checked.text.strip() or (
+            checked.injection.removed and checked.injection.nothing_left
+        ):
+            continue  # empty after removal: dropped from the context (edge case)
+        history.append(HistoryTurn(role=item.role, content=checked.text))
+    history_only_ids = sorted(history_ids - set(message.other_ids))
+    # Offer detection slot (US2)
 
     update: dict = {
         "message": result.text,
-        "other_merchant_ids": other_ids,
-        "injection_removed": result.removed,
+        "other_merchant_ids": message.other_ids,
+        "injection_removed": result.removed,  # message phrases only (FR-012)
+        "history": history,
+        "history_other_merchant_ids": history_only_ids,
         "guardrails": findings,
     }
     if result.removed and result.nothing_left:  # only the refusal, no model call (research R9)
