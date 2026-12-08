@@ -2,7 +2,7 @@
 
 from langchain_core.messages import AIMessage
 
-from tests.fakes.contract import assert_chat_response
+from tests.fakes.contract import assert_chat_response, retrieved_sources
 from tests.fakes.decisions import execute
 from tests.fakes.fake_retriever import PAGE_WIFI
 from tests.fakes.scripted_model import tool_call
@@ -51,6 +51,9 @@ async def test_offline_terminal_without_error_code(harness):
     knowledge_input = harness.models["knowledge"].text_of_call(0)
     assert "no specific error code was found" in knowledge_input.lower()
     assert "solução de problemas" in harness.retriever.queries[0]["query"]
-    assert PAGE_WIFI in [s.url for s in body.sources]
+    # Spec 002 (FR-024): everything retrieved is in agents[].sources; the public list holds
+    # only what the answer cites, and this scripted answer cites no URL.
+    assert PAGE_WIFI in [s.url for s in retrieved_sources(body)]
+    assert body.sources == []
     personality_input = harness.models["personality"].text_of_call(0)
     assert "No specific error code was found on the merchant's card machine" in personality_input

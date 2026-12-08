@@ -2,7 +2,7 @@
 
 from langchain_core.messages import AIMessage
 
-from tests.fakes.contract import assert_chat_response
+from tests.fakes.contract import assert_chat_response, retrieved_sources
 from tests.fakes.decisions import execute
 from tests.fakes.fake_retriever import MANUAL_GET_SMART, PAGE_MACHINES
 from tests.fakes.scripted_model import tool_call
@@ -46,7 +46,10 @@ async def test_scenario_01_compare(harness):
     assert not SUPPORT_TOOLS & set(names)
     assert harness.models["customer_support"].calls == []
 
-    urls = [s.url for s in body.sources]
+    # Spec 002 (FR-024): everything retrieved is in agents[].sources; the public list holds
+    # only what the answer cites, and this scripted answer cites no URL.
+    urls = [s.url for s in retrieved_sources(body)]
+    assert body.sources == []
     assert PAGE_MACHINES in urls
     assert MANUAL_GET_SMART in urls
     assert harness.advance_calls == [0]

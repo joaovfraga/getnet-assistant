@@ -26,6 +26,14 @@ def assert_chat_response(response: Any) -> ChatResponse:
     return parsed
 
 
+def retrieved_sources(body: ChatResponse) -> list:
+    """Everything the agents retrieved, in step order (`agents[].sources`, not deduplicated).
+
+    Spec 002 (FR-024): the top-level `sources` lists only the sources cited in the answer.
+    """
+    return [source for report in body.agents for source in report.sources]
+
+
 def assert_error_response(response: Any, status: int, code: str) -> ErrorResponse:
     assert response.status_code == status, response.text
     parsed = ErrorResponse.model_validate(response.json())

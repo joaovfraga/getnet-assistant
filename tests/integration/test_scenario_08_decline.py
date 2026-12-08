@@ -5,7 +5,7 @@ import re
 
 from langchain_core.messages import AIMessage
 
-from tests.fakes.contract import assert_chat_response
+from tests.fakes.contract import assert_chat_response, retrieved_sources
 from tests.fakes.decisions import execute
 from tests.fakes.fake_retriever import PAGE_ADQ_4_91
 from tests.fakes.scripted_model import tool_call
@@ -63,7 +63,10 @@ async def test_scenario_08_decline(harness):
     knowledge_input = harness.models["knowledge"].text_of_call(0)
     assert "D1988-001" in knowledge_input and "decline_origin terminal" in knowledge_input
 
-    assert PAGE_ADQ_4_91 in [s.url for s in body.sources]
+    # Spec 002 (FR-024): everything retrieved is in agents[].sources; the public list holds
+    # only what the answer cites, and this scripted answer cites no URL.
+    assert PAGE_ADQ_4_91 in [s.url for s in retrieved_sources(body)]
+    assert body.sources == []
 
     # Card numbers appear only as their last 4 digits, in every model input and the response
     texts = [model.all_text() for model in harness.models.values()]

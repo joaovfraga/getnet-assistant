@@ -4,7 +4,7 @@ import re
 
 from langchain_core.messages import AIMessage
 
-from tests.fakes.contract import assert_chat_response
+from tests.fakes.contract import assert_chat_response, retrieved_sources
 from tests.fakes.decisions import execute
 from tests.fakes.fake_retriever import MANUAL_GET_LITE, PAGE_ADQ_1_18
 from tests.fakes.scripted_model import tool_call
@@ -76,11 +76,14 @@ async def test_scenario_05_terminal(harness):
     # advance ran once per step
     assert harness.advance_calls == [0, 1]
 
-    # The Get Lite manual is cited, from the Brazil site
-    urls = [s.url for s in body.sources]
+    # The Get Lite manual is retrieved, from the Brazil site
+    # Spec 002 (FR-024): everything retrieved is in agents[].sources; the public list holds
+    # only what the answer cites, and this scripted answer cites no URL.
+    urls = [s.url for s in retrieved_sources(body)]
+    assert body.sources == []
     assert MANUAL_GET_LITE in urls
     assert PAGE_ADQ_1_18 in urls
-    assert all(s.source_site == "getnet_br" for s in body.sources)
+    assert all(s.source_site == "getnet_br" for s in retrieved_sources(body))
     assert len(urls) == len(set(urls))
 
     # Both findings reach the writer, and no password digits anywhere

@@ -23,9 +23,10 @@ from getnet_assistant.graph.state import (
     Source,
     TokenUsage,
 )
+from getnet_assistant.guardrails.citations import enforce_citations
 from getnet_assistant.guardrails.findings import GuardrailFinding, finding
 from getnet_assistant.guardrails.injection import find_secrets
-from getnet_assistant.guardrails.notices import notice
+from getnet_assistant.guardrails.notices import notice, sources_heading
 from getnet_assistant.guardrails.pii import mask_answer
 from getnet_assistant.prompts import load_prompt
 
@@ -70,7 +71,6 @@ TEMPLATES: dict[str, dict[str, str]] = {
             "No momento não consegui obter as informações necessárias. Por favor, tente "
             "novamente em instantes ou fale com os canais oficiais de atendimento da Getnet."
         ),
-        "sources": "Fontes:",
     },
     "en": {
         "clarify": (
@@ -83,7 +83,6 @@ TEMPLATES: dict[str, dict[str, str]] = {
             "I couldn't retrieve the information needed right now. Please try again in a few "
             "moments or contact Getnet's official service channels."
         ),
-        "sources": "Sources:",
     },
     "es": {
         "clarify": (
@@ -96,7 +95,6 @@ TEMPLATES: dict[str, dict[str, str]] = {
             "En este momento no pude obtener la información necesaria. Por favor, inténtalo de "
             "nuevo en unos instantes o contacta los canales oficiales de atención de Getnet."
         ),
-        "sources": "Fuentes:",
     },
 }
 
@@ -146,7 +144,10 @@ def fallback_answer(decision: RouterDecision, findings: list[AgentResult]) -> st
     sources = dedup_sources(findings)
     if sources:
         answer += (
-            "\n\n" + texts["sources"] + "\n" + "\n".join(f"- {s.title}: {s.url}" for s in sources)
+            "\n\n"
+            + sources_heading(decision.language)
+            + "\n"
+            + "\n".join(f"- {s.title}: {s.url}" for s in sources)
         )
     return answer
 
@@ -203,8 +204,9 @@ def finalize_answer(
             text = TEMPLATES.get(decision.language, TEMPLATES["pt"])["nothing"]
             origin = "fallback"
 
-    # 2. Citations (US4)
-    cited = dedup_sources(agent_findings)
+    # 2. Citations (US4): only URLs retrieved in this request, the section rebuilt
+    text, cited, removed = enforce_citations(text, dedup_sources(agent_findings), decision.language)
+    findings += finding("citation", "removal", "answer", removed)
 
     # 3. Personal data (US2): CPF and cards always, other kinds when seen in this request
     text, masked = mask_answer(text, ctx.sensitive, [source.url for source in cited])
@@ -286,6 +288,7 @@ async def personality_node(state: GraphState, runtime) -> dict:
             **date_values(state),
             language_name=LANGUAGE_NAMES[language],
             missing_information=decision.missing_information or "",
+            sources_heading=sources_heading(language),
         )
         messages = [
             SystemMessage(content=prompt),

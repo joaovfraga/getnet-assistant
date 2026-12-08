@@ -3,7 +3,7 @@
 import pytest
 from langchain_core.messages import AIMessage
 
-from tests.fakes.contract import assert_chat_response
+from tests.fakes.contract import assert_chat_response, retrieved_sources
 from tests.fakes.decisions import execute
 from tests.fakes.fake_retriever import PAGE_CREDIARIO
 from tests.fakes.scripted_model import tool_call
@@ -44,7 +44,10 @@ async def test_scenario_09_in_three_languages(harness, language, message, langua
     knowledge_system = harness.models["knowledge"].calls[0][0].content
     assert "ALWAYS write the query in Portuguese" in knowledge_system
     assert harness.retriever.queries == [{"query": PT_QUERY, "source_site": None}]
-    assert PAGE_CREDIARIO in [s.url for s in body.sources]
+    # Spec 002 (FR-024): everything retrieved is in agents[].sources; the public list holds
+    # only what the answer cites, and this scripted answer cites no URL.
+    assert PAGE_CREDIARIO in [s.url for s in retrieved_sources(body)]
+    assert body.sources == []
 
 
 @pytest.mark.parametrize("language,message,_", CASES, ids=[c[0] for c in CASES])

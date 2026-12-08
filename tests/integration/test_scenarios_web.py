@@ -3,7 +3,7 @@
 from langchain_core.messages import AIMessage
 
 from getnet_assistant.tools.web import WebResult
-from tests.fakes.contract import assert_chat_response
+from tests.fakes.contract import assert_chat_response, retrieved_sources
 from tests.fakes.decisions import execute
 from tests.fakes.scripted_model import tool_call
 
@@ -55,7 +55,10 @@ async def test_scenario_02_weather_tomorrow(harness):
 
     personality_input = harness.models["personality"].text_of_call(0)
     assert RETRIEVED_AT in personality_input
-    assert [(s.url, s.source_site) for s in body.sources] == [(WEATHER_URL, "web")]
+    # Spec 002 (FR-024): everything retrieved is in agents[].sources; the public list holds
+    # only what the answer cites, and this scripted answer cites no URL.
+    assert [(s.url, s.source_site) for s in retrieved_sources(body)] == [(WEATHER_URL, "web")]
+    assert body.sources == []
 
 
 async def test_scenario_07_exchange_rate(harness):
@@ -75,7 +78,10 @@ async def test_scenario_07_exchange_rate(harness):
     _assert_web_only(body, harness)
     assert body.agents[0].status == "success"
     assert RETRIEVED_AT in harness.models["personality"].text_of_call(0)
-    assert [s.source_site for s in body.sources] == ["web"]
+    # Spec 002 (FR-024): everything retrieved is in agents[].sources; the public list holds
+    # only what the answer cites, and this scripted answer cites no URL.
+    assert [s.source_site for s in retrieved_sources(body)] == ["web"]
+    assert body.sources == []
 
 
 async def test_scenario_07_web_search_unavailable(harness):

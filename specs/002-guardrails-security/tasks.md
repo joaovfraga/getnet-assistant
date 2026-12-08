@@ -210,14 +210,14 @@ to write a wrong heading, an invented URL and a partial citation list, in pt, en
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [ ] T052 [P] [US4] Write tests/unit/test_citations.py:
+- [X] T052 [P] [US4] Write tests/unit/test_citations.py:
   - extraction of plain, markdown and sources-section URLs, with trailing punctuation stripped;
   - normalization: trailing slash, fragment, `utm_*`, `gclid`, `fbclid` and query order all match, while a different `modal_open` value does not;
   - a rebuilt section with the localized heading, published titles and retrieval order;
   - a non-retrieved markdown link keeps its text;
   - a non-retrieved bare URL is removed cleanly;
   - every URL invalid → no section (FR-026).
-- [ ] T053 [P] [US4] Write tests/integration/test_guardrails_citations.py covering US4 AS1–AS6:
+- [X] T053 [P] [US4] Write tests/integration/test_guardrails_citations.py covering US4 AS1–AS6:
   - the heading in pt, en and es;
   - an invented URL removed, with a `citation/removal/answer` finding;
   - 3 retrieved and 2 cited → public `sources` has the 2 and `agents[].sources` has all 3;
@@ -226,11 +226,11 @@ to write a wrong heading, an invented URL and a partial citation list, in pt, en
 
 ### Implementation for User Story 4
 
-- [ ] T054 [P] [US4] Implement `extract_urls(text)` and `normalize_url(url)` in src/getnet_assistant/guardrails/citations.py (research R7)
-- [ ] T055 [US4] Implement `enforce_citations(answer, retrieved, language) -> (answer, cited, removed)` in src/getnet_assistant/guardrails/citations.py. It rewrites links and bare URLs, drops the old sources section, and rebuilds it from the cited set as `{SOURCES_HEADING[language]}\n- {title}: {url}`, with title and URL as published (FR-025). Makes T052 pass.
-- [ ] T056 [US4] In `finalize_answer` in src/getnet_assistant/agents/personality.py, fill the "citations" step (after secrets, before personal data). Retrieved = the `sources` of every `AgentResult` in this request. Set `cited_sources` from the result and add a `citation/removal/answer` finding when `removed > 0` (`data-model.md` `GraphState.cited_sources`, `ChatResponse.sources`). Replace any hard-coded sources heading with `SOURCES_HEADING`.
-- [ ] T057 [P] [US4] Update src/getnet_assistant/prompts/personality.md (v3): use the localized heading (Fontes/Sources/Fuentes), keep titles as published, and do not write notices or refusals because the system adds them. Bump the prompt version marker.
-- [ ] T058 [US4] Run tests/unit/test_citations.py and tests/integration/test_guardrails_citations.py until they pass, then run the full suite
+- [X] T054 [P] [US4] Implement `extract_urls(text)` and `normalize_url(url)` in src/getnet_assistant/guardrails/citations.py (research R7)
+- [X] T055 [US4] Implement `enforce_citations(answer, retrieved, language) -> (answer, cited, removed)` in src/getnet_assistant/guardrails/citations.py. It rewrites links and bare URLs, drops the old sources section, and rebuilds it from the cited set as `{SOURCES_HEADING[language]}\n- {title}: {url}`, with title and URL as published (FR-025). Makes T052 pass.
+- [X] T056 [US4] In `finalize_answer` in src/getnet_assistant/agents/personality.py, fill the "citations" step (after secrets, before personal data). Retrieved = the `sources` of every `AgentResult` in this request. Set `cited_sources` from the result and add a `citation/removal/answer` finding when `removed > 0` (`data-model.md` `GraphState.cited_sources`, `ChatResponse.sources`). Replace any hard-coded sources heading with `SOURCES_HEADING`.
+- [X] T057 [P] [US4] Update src/getnet_assistant/prompts/personality.md (v3): use the localized heading (Fontes/Sources/Fuentes), keep titles as published, and do not write notices or refusals because the system adds them. Bump the prompt version marker.
+- [X] T058 [US4] Run tests/unit/test_citations.py and tests/integration/test_guardrails_citations.py until they pass, then run the full suite
 
 **Checkpoint**: all four stories work on their own and together.
 

@@ -3,7 +3,7 @@
 import pytest
 from langchain_core.messages import AIMessage
 
-from tests.fakes.contract import assert_chat_response
+from tests.fakes.contract import assert_chat_response, retrieved_sources
 from tests.fakes.decisions import execute
 from tests.fakes.fake_retriever import FAQ_ADVANCE, FAQ_LINK, FAQ_PIX, PAGE_CREDIARIO
 from tests.fakes.scripted_model import tool_call
@@ -46,7 +46,10 @@ async def test_scenario_04_pix_parallel_step(harness):
     assert "Pix requires a Pix key" in personality_input
     assert "Pix enabled: true" in personality_input
     assert "customer_support (complementary)" in personality_input
-    assert [s.url for s in body.sources] == [FAQ_PIX]
+    # Spec 002 (FR-024): everything retrieved is in agents[].sources; the public list holds
+    # only what the answer cites, and this scripted answer cites no URL.
+    assert [s.url for s in retrieved_sources(body)] == [FAQ_PIX]
+    assert body.sources == []
 
 
 @pytest.mark.parametrize(
@@ -89,7 +92,10 @@ async def test_knowledge_only_scenarios(harness, message, query, content, expect
     [report] = body.agents
     assert report.status == "success"
     assert [c.name for c in report.tool_calls] == ["search_knowledge_base"]
-    assert expected_url in [s.url for s in body.sources]
+    # Spec 002 (FR-024): everything retrieved is in agents[].sources; the public list holds
+    # only what the answer cites, and this scripted answer cites no URL.
+    assert expected_url in [s.url for s in retrieved_sources(body)]
+    assert body.sources == []
     tool_output = harness.models["knowledge"].text_of_call(1)
     for text in must_have:
         assert text in tool_output  # the evidence the writer needs reached the findings
