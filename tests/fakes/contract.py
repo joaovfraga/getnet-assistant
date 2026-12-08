@@ -15,7 +15,7 @@ def assert_chat_response(response: Any) -> ChatResponse:
     parsed = ChatResponse.model_validate(body)
     assert response.headers["X-Request-ID"] == parsed.request_id
     uuid.UUID(parsed.request_id, version=4)
-    if parsed.decision.action in ("clarify", "decline"):
+    if parsed.decision.action in ("clarify", "decline", "acknowledge"):
         assert parsed.decision.steps == []
         assert parsed.decision.tasks == []
         assert parsed.agents == []

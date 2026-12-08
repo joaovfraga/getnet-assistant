@@ -18,6 +18,7 @@ from getnet_assistant.graph.state import GraphState, HistoryTurn, RouterDecision
 from getnet_assistant.guardrails.findings import FindingWhere, GuardrailFinding, finding
 from getnet_assistant.guardrails.injection import InputGuardResult, remove_secrets, strip_injections
 from getnet_assistant.guardrails.merchants import find_other_ids
+from getnet_assistant.guardrails.notices import has_handoff_offer
 from getnet_assistant.guardrails.pii import mask_text
 
 ROUTER = "router"
@@ -70,7 +71,10 @@ async def input_guard_node(state: GraphState, runtime) -> dict:
             continue  # empty after removal: dropped from the context (edge case)
         history.append(HistoryTurn(role=item.role, content=checked.text))
     history_only_ids = sorted(history_ids - set(message.other_ids))
-    # Offer detection slot (US2)
+    # Offer detection (US2, research R3): the most recent sanitized assistant item. The four
+    # checks leave the fixed offer texts unchanged, so this equals checking the raw item.
+    last_assistant = next((t for t in reversed(history) if t.role == "assistant"), None)
+    offer = last_assistant is not None and has_handoff_offer(last_assistant.content)
 
     update: dict = {
         "message": result.text,
@@ -78,6 +82,7 @@ async def input_guard_node(state: GraphState, runtime) -> dict:
         "injection_removed": result.removed,  # message phrases only (FR-012)
         "history": history,
         "history_other_merchant_ids": history_only_ids,
+        "offer_in_previous_turn": offer,
         "guardrails": findings,
     }
     if result.removed and result.nothing_left:  # only the refusal, no model call (research R9)

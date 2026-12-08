@@ -29,6 +29,7 @@ from getnet_assistant.graph.state import (
     AgentResult,
     AgentStatus,
     GraphState,
+    HandoffResult,
     HistoryTurn,
     Source,
     TokenUsage,
@@ -98,6 +99,7 @@ class LoopOutcome:
     budget_exhausted: bool = False
     error: str | None = None  # model failure code (timeout, model_error, ...)
     guardrails: list[GuardrailFinding] = field(default_factory=list)
+    handoff: HandoffResult | None = None  # set by the escalation classify, from tool runs
 
 
 def _text(message: BaseMessage) -> str:
@@ -161,6 +163,7 @@ async def run_tool_loop(
     task: str,
     prior_findings: list[AgentResult],
     ctx: RunContext,
+    context: list[HistoryTurn] | None = None,
 ) -> LoopOutcome:
     outcome = LoopOutcome()
     by_name = {t.name: t for t in tools}
@@ -171,6 +174,8 @@ async def run_tool_loop(
     user = f"Task:\n{task}"
     if prior_findings:
         user += "\n\nFindings from the previous step:\n" + format_findings(prior_findings)
+    if context:  # spec 003: escalation only; knowledge and customer_support never pass it
+        user += "\n\n" + history_block(context)
     messages: list[BaseMessage] = [
         SystemMessage(content=f"{system_prompt}\n\n{UNTRUSTED_NOTICE}"),
         HumanMessage(content=user),
@@ -247,6 +252,7 @@ async def run_specialist(
     build_tools: Callable[[RunContext], list[AgentTool]],
     system_prompt: Callable[[GraphState, RunContext], str],
     classify: StatusFn,
+    context: list[HistoryTurn] | None = None,
 ) -> dict[str, list]:
     """Run one specialist and return its `findings` and `guardrails` update. Never raises."""
     started = time.perf_counter()
@@ -264,6 +270,7 @@ async def run_specialist(
             task=task,
             prior_findings=prior,
             ctx=ctx,
+            context=context,
         )
         status, error = classify(outcome, ctx)
         content = outcome.content
@@ -279,6 +286,7 @@ async def run_specialist(
             usage=outcome.usage,
             latency_ms=int((time.perf_counter() - started) * 1000),
             error=error,
+            handoff=outcome.handoff if status != "failed" else None,
         )
     except Exception as exc:  # the node never raises (FR-021)
         result = AgentResult(

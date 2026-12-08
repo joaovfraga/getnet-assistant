@@ -2,10 +2,15 @@
 
 Spec 002: every answer, whatever its origin (model, clarification, fallback, decline), goes
 through `finalize_answer` as the last step (research R6).
+
+Spec 003: `acknowledge` is answered with a fixed text (no model call); `finalize_answer` removes
+handoff protocols that did not come from this request's tool result and appends the fixed
+handoff offer under the FR-022 conditions (research R7).
 """
 
 from __future__ import annotations
 
+import re
 from typing import Any, Literal
 
 from langchain_core.messages import HumanMessage, SystemMessage
@@ -25,13 +30,14 @@ from getnet_assistant.graph.state import (
 )
 from getnet_assistant.guardrails.citations import enforce_citations
 from getnet_assistant.guardrails.findings import GuardrailFinding, finding
-from getnet_assistant.guardrails.injection import find_secrets
-from getnet_assistant.guardrails.notices import notice, sources_heading
+from getnet_assistant.guardrails.injection import REMOVED, find_secrets
+from getnet_assistant.guardrails.notices import has_handoff_offer, notice, sources_heading
 from getnet_assistant.guardrails.pii import mask_answer
 from getnet_assistant.prompts import load_prompt
 
 AnswerOrigin = Literal["model", "fallback"]
 REFUSED_INSTRUCTION = "refused_instruction"
+PROTOCOL = re.compile(r"\bHD-\d{6}\b")
 
 LANGUAGE_NAMES = {"pt": "Brazilian Portuguese", "en": "English", "es": "Spanish"}
 CONTENT_LIMIT = 900
@@ -127,10 +133,16 @@ def fallback_answer(decision: RouterDecision, findings: list[AgentResult]) -> st
     texts = TEMPLATES.get(decision.language, TEMPLATES["pt"])
     if decision.action == "clarify":
         return texts["clarify"]
+    if decision.action == "acknowledge":
+        return notice("handoff_ack", decision.language)
     lines: list[str] = []
     useful = False
     for result in ordered_findings(findings):
-        if result.status != "failed" and result.content.strip():
+        if result.agent == "escalation" and result.handoff is not None:  # FR-026
+            kind = "handoff_created" if result.handoff.created else "handoff_existing"
+            lines.append(notice(kind, decision.language).format(protocol=result.handoff.protocol))
+            useful = True
+        elif result.status != "failed" and result.content.strip():
             content = result.content.strip()
             if len(content) > CONTENT_LIMIT:
                 content = content[:CONTENT_LIMIT].rstrip() + "…"
@@ -187,8 +199,8 @@ def finalize_answer(
 ) -> tuple[str, AnswerOrigin, list[Source], list[GuardrailFinding]]:
     """The output guard (research R6), pure and deterministic, run on every answer.
 
-    Order: secrets → citations → personal data → notices. Returns the answer, its origin, the
-    cited sources and the findings.
+    Order: secrets → citations → protocol → personal data → notices → offer. Returns the answer,
+    its origin, the cited sources and the findings.
     """
     findings: list[GuardrailFinding] = []
     agent_findings = [] if decision.action != "execute" else list(state.get("findings") or [])
@@ -210,6 +222,13 @@ def finalize_answer(
     text, cited, removed = enforce_citations(text, dedup_sources(agent_findings), decision.language)
     findings += finding("citation", "removal", "answer", removed)
 
+    # 2b. Protocols (spec 003 FR-026): only the protocol of this request's handoff is kept
+    own = {r.handoff.protocol for r in agent_findings if r.handoff is not None}
+    forged = [m.group(0) for m in PROTOCOL.finditer(text) if m.group(0) not in own]
+    if forged:
+        text = PROTOCOL.sub(lambda m: m.group(0) if m.group(0) in own else REMOVED, text)
+        findings += finding("protocol", "removal", "answer", len(forged))
+
     # 3. Personal data (US2): CPF and cards always, other kinds when seen in this request
     text, masked = mask_answer(text, ctx.sensitive, [source.url for source in cited])
     findings += finding("personal_data", "mask", "answer", masked)
@@ -228,7 +247,30 @@ def finalize_answer(
     elif history_ids and not _history_ids_referred(decision):  # spec 003: recorded only
         findings += finding("other_merchant", "detection", "history", len(history_ids))
     answer = "\n\n".join(part for part in [*notices, text.strip()] if part)
+
+    # 5. Handoff offer (spec 003 FR-022): a fixed text, once, as the last paragraph
+    if needs_handoff_offer(decision, state, merchant_exists=True) and not has_handoff_offer(answer):
+        answer = "\n\n".join(
+            part for part in [answer, notice("handoff_offer", decision.language)] if part
+        )
     return answer, origin, cited, findings
+
+
+def needs_handoff_offer(
+    decision: RouterDecision, state: GraphState | dict[str, Any], merchant_exists: bool
+) -> bool:
+    """Research R7: a pure function over existing signals (no model, no classifier)."""
+    if not merchant_exists or decision.action in ("clarify", "decline"):
+        return False
+    findings = list(state.get("findings") or []) if decision.action == "execute" else []
+    if any(r.agent == "escalation" and r.handoff is not None for r in findings):
+        return False  # a handoff was created or retrieved in this request
+    if decision.handoff_intent in ("unresolved", "status"):
+        return True  # a status question that retrieved no handoff
+    if decision.plan is None:
+        return False
+    required = {t.agent for t in decision.plan.tasks if t.required}
+    return any(r.agent in required and r.status in ("partial", "failed") for r in findings)
 
 
 def _needs_other_merchant_notice(
@@ -293,6 +335,8 @@ async def personality_node(state: GraphState, runtime) -> dict:
     final = {"decision": decision, "state": state, "ctx": ctx}
     if decision.action == "decline":  # a fixed text, no model call
         return _final(decline_body(decision), "fallback", usage=None, **final)
+    if decision.action == "acknowledge":  # spec 003: fixed acknowledgement, no model call
+        return _final(notice("handoff_ack", language), "fallback", usage=None, **final)
     try:
         if seconds_left(ctx.deadline) < ctx.settings.PERSONALITY_RESERVE_SECONDS / 2:
             raise TimeoutError("not enough time left for the writer")

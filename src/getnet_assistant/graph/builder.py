@@ -7,6 +7,7 @@ from functools import cache
 from langgraph.graph import END, START, StateGraph
 
 from getnet_assistant.agents.customer_support import customer_support_node
+from getnet_assistant.agents.escalation import escalation_node
 from getnet_assistant.agents.knowledge import knowledge_node
 from getnet_assistant.agents.personality import personality_node
 from getnet_assistant.graph.context import RunContext
@@ -18,6 +19,7 @@ from getnet_assistant.graph.state import GraphState
 SPECIALISTS = {
     "knowledge": knowledge_node,
     "customer_support": customer_support_node,
+    "escalation": escalation_node,
 }
 
 

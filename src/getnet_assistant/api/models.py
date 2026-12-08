@@ -110,6 +110,14 @@ class AgentReport(BaseModel):
     )
 
 
+class HandoffView(BaseModel):
+    """Spec 003: the handoff created or retrieved in this request (from the tool result only)."""
+
+    protocol: str = Field(pattern=r"^HD-\d{6}$")
+    status: Literal["open"]
+    created: bool
+
+
 class ChatResponse(BaseModel):
     request_id: str
     trace_id: str = Field(pattern=r"^[0-9a-f]{32}$")
@@ -121,6 +129,12 @@ class ChatResponse(BaseModel):
     sources: list[Source] = Field(description="Only the sources cited in the answer.")
     guardrails: list[GuardrailFinding] = Field(
         description="What the guardrail checks found, per kind, action and location. No values."
+    )
+    handoff: HandoffView | None = Field(
+        description=(
+            "The handoff created or retrieved in this request; null otherwise (also null when "
+            "the escalation agent failed: no invented protocol)."
+        )
     )
     latency_ms: int = Field(ge=0)
     usage: TokenUsage
@@ -242,6 +256,13 @@ def dedup_sources(findings: list[AgentResult]) -> list[Source]:
     return sources
 
 
+def _handoff_view(findings: list[AgentResult]) -> HandoffView | None:
+    for result in findings:
+        if result.agent == "escalation" and result.handoff is not None:
+            return HandoffView(**result.handoff.model_dump())
+    return None
+
+
 def build_chat_response(
     state: dict[str, Any],
     request_id: str,
@@ -280,6 +301,7 @@ def build_chat_response(
         agents=agents,
         sources=sources,
         guardrails=merge([*(state.get("guardrails") or []), *scrub.findings()]),
+        handoff=_handoff_view(findings),
         latency_ms=max(0, latency_ms),
         usage=usage or TokenUsage(),
     )

@@ -25,9 +25,11 @@ from getnet_assistant.agents.customer_support import date_values
 from getnet_assistant.graph.context import RunContext
 from getnet_assistant.graph.limits import CallError, call_with_limits
 from getnet_assistant.graph.state import (
+    AgentTask,
     GraphState,
     Language,
     MerchantContext,
+    RoutePlan,
     RouterDecision,
     TokenUsage,
     sum_usage,
@@ -129,6 +131,63 @@ def apply_context_rules(
     return decision, None
 
 
+CONFIRMATION_MISSING = "what the merchant is confirming"
+CONFIRMATION_WITHOUT_ESCALATION = (
+    "handoff_intent 'confirmation' after the fixed handoff offer requires action 'execute' with "
+    "an escalation task in the plan"
+)
+ESCALATION = "escalation"
+
+
+def _without_escalation(plan: RoutePlan) -> RoutePlan | None:
+    steps = [[a for a in step if a != ESCALATION] for step in plan.steps]
+    steps = [step for step in steps if step]
+    if not steps:
+        return None
+    tasks = [t for t in plan.tasks if t.agent != ESCALATION]
+    return RoutePlan(steps=steps, tasks=tasks)
+
+
+def _escalation_required(plan: RoutePlan) -> RoutePlan:
+    tasks = [
+        AgentTask(agent=t.agent, task=t.task, required=True) if t.agent == ESCALATION else t
+        for t in plan.tasks
+    ]
+    return plan.model_copy(update={"tasks": tasks})
+
+
+def apply_handoff_rules(
+    decision: RouterDecision, offer_in_previous_turn: bool
+) -> tuple[RouterDecision | None, str | None]:
+    """Spec 003 rules 11 and 12 (research R4). Returns (decision, error); an error is invalid
+    output (retry). Rule 12 only sets `required`: it never authorizes `create_handoff`."""
+    intent = decision.handoff_intent
+    if intent == "confirmation":
+        if offer_in_previous_turn:
+            if decision.action != "decline" and not decision.plans(ESCALATION):
+                return None, CONFIRMATION_WITHOUT_ESCALATION  # rule 11 with the offer
+        elif decision.plan is not None and decision.plans(ESCALATION):
+            plan = _without_escalation(decision.plan)  # rule 11 without the offer, no retry
+            if plan is None:
+                return (
+                    decision.model_copy(
+                        update={
+                            "action": "clarify",
+                            "plan": None,
+                            "missing_information": CONFIRMATION_MISSING,
+                        }
+                    ),
+                    None,
+                )
+            return decision.model_copy(update={"plan": plan}), None
+    forced = intent in ("explicit_request", "status") or (
+        intent == "confirmation" and offer_in_previous_turn
+    )
+    if forced and decision.plan is not None and decision.plans(ESCALATION):
+        decision = decision.model_copy(update={"plan": _escalation_required(decision.plan)})
+    return decision, None
+
+
 def _merchant_summary(context: MerchantContext) -> str:
     if not context.exists:
         return "exists: false (no merchant account for this user_id)"
@@ -173,6 +232,7 @@ async def router_node(state: GraphState, runtime) -> dict:
     other_ids = list(state.get("other_merchant_ids") or [])
     history_ids = list(state.get("history_other_merchant_ids") or [])
     detected_ids = sorted({*other_ids, *history_ids})  # rules 6-8 over message ∪ history-only
+    offer = bool(state.get("offer_in_previous_turn"))
     try:
         merchant_context = ctx.repository.get_context(ctx.user_id)
     except Exception:
@@ -186,6 +246,7 @@ async def router_node(state: GraphState, runtime) -> dict:
             merchant_context=_merchant_summary(merchant_context),
             other_merchant_ids=", ".join(other_ids) or "none",
             history_other_merchant_ids=", ".join(history_ids) or "none",
+            handoff_offer_in_previous_turn="yes" if offer else "no",
         )
         model = ctx.models["router"].with_structured_output(
             ROUTER_SCHEMA, method="json_schema", strict=True, include_raw=True
@@ -212,6 +273,8 @@ async def router_node(state: GraphState, runtime) -> dict:
             decision, error, raw_text = _parse(output)
             if decision is not None:
                 decision, error = apply_context_rules(decision, detected_ids)
+            if decision is not None:
+                decision, error = apply_handoff_rules(decision, offer)
             if decision is not None:
                 break
             reason = "router_output_invalid"
