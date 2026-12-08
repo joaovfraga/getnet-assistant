@@ -265,5 +265,9 @@ arguments is masked there as well).
   which concurrent requests pop the queue.
 - **Updated assertions** (intentional changes only): the exact-answer tests whose required agent
   ends `partial`/`failed` (appended offer); the contract test (003 contracts, new enums and
-  fields); the state validator tests that list the enums. The 001 interim rule "human request →
-  official channels" had no test.
+  fields); the state validator tests that list the enums; the router decisions that existing
+  tests build by hand instead of through `fakes/decisions.py` (in `test_state_validators.py`,
+  `test_clarify.py`, `test_guardrails_injection.py`, `test_guardrails_merchants.py` and
+  `test_identity.py`), which gain `"handoff_intent": "none"` because the field is now required,
+  with nothing else changed. The 001 interim rule "human request → official channels" had no
+  test.
