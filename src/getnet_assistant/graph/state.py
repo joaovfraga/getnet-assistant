@@ -13,11 +13,14 @@ from typing import Annotated, Any, Literal, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from getnet_assistant.guardrails.findings import GuardrailFinding
+
 AgentName = Literal["knowledge", "customer_support"]
 Language = Literal["pt", "en", "es"]
 SourceSite = Literal["getnet_br", "getnet_global", "web"]
 ToolStatus = Literal["ok", "error", "timeout", "not_found", "invalid_arguments", "unavailable"]
 AgentStatus = Literal["success", "partial", "failed"]
+OtherMerchant = Literal["none", "data_request", "mixed", "mention"]
 
 MAX_STEPS = 2
 MAX_TASK_CHARS = 500
@@ -74,12 +77,13 @@ class RoutePlan(BaseModel):
 class RouterDecision(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    action: Literal["execute", "clarify"]
+    action: Literal["execute", "clarify", "decline"]
     intent: str
     language: Language
     reason: str
     plan: RoutePlan | None
     missing_information: str | None
+    other_merchant: OtherMerchant
 
     @model_validator(mode="after")
     def _check_action(self) -> RouterDecision:
@@ -88,11 +92,16 @@ class RouterDecision(BaseModel):
                 raise ValueError("action 'execute' requires a plan")
             if self.missing_information is not None:
                 raise ValueError("action 'execute' requires missing_information to be null")
-        else:
+        elif self.action == "clarify":
             if not (self.missing_information and self.missing_information.strip()):
                 raise ValueError("action 'clarify' requires missing_information")
             if self.plan is not None:
                 raise ValueError("action 'clarify' requires plan to be null")
+        else:
+            if self.plan is not None:
+                raise ValueError("action 'decline' requires plan to be null")
+            if self.missing_information is not None:
+                raise ValueError("action 'decline' requires missing_information to be null")
         return self
 
 
@@ -185,7 +194,11 @@ class MerchantContext(BaseModel):
 class GraphState(TypedDict, total=False):
     request_id: str
     user_id: str
-    message: str
+    message: str  # the masked message after injection removal, written by input_guard
+    other_merchant_ids: list[str]
+    injection_removed: int  # number of attack phrases removed; holds no text
+    guardrails: Annotated[list[GuardrailFinding], operator.add]
+    cited_sources: list[Source]
     now: datetime
     merchant_context: MerchantContext
     decision: RouterDecision | None

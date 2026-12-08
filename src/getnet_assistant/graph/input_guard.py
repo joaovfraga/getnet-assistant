@@ -1,0 +1,38 @@
+"""The `input_guard` node: deterministic checks on the user's message before any model call.
+
+It reads the raw message from `RunContext` and writes only the checked message to graph state.
+Steps, in order: secrets → personal data → other merchants → injection (plan.md "Request flow").
+No model is called here.
+"""
+
+from __future__ import annotations
+
+from getnet_assistant.graph.context import RunContext
+from getnet_assistant.graph.state import GraphState
+from getnet_assistant.guardrails.findings import GuardrailFinding
+
+ROUTER = "router"
+PERSONALITY = "personality"
+
+
+async def input_guard_node(state: GraphState, runtime) -> dict:
+    ctx: RunContext = runtime.context
+    text = ctx.raw_message
+    findings: list[GuardrailFinding] = []
+    other_ids: list[str] = []
+
+    # 1. Secrets (US3)
+    # 2. Personal data (US2)
+    # 3. Other merchants (US1)
+    # 4. Injection (US3)
+
+    return {
+        "message": text,
+        "other_merchant_ids": other_ids,
+        "guardrails": findings,
+    }
+
+
+def after_input_guard(state: GraphState) -> str:
+    """Straight to personality when the guard already decided (injection-only message)."""
+    return PERSONALITY if state.get("decision") is not None else ROUTER

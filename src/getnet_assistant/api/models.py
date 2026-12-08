@@ -19,6 +19,7 @@ from getnet_assistant.graph.state import (
     mask_pii,
     sum_usage,
 )
+from getnet_assistant.guardrails.findings import GuardrailFinding, merge
 
 _AGENT_ORDER = {"customer_support": 0, "knowledge": 1}
 
@@ -39,12 +40,13 @@ class ChatRequest(BaseModel):
 
 
 class DecisionView(BaseModel):
-    action: Literal["execute", "clarify"]
+    action: Literal["execute", "clarify", "decline"]
     intent: str
     reason: str
     steps: list[list[AgentName]]
     tasks: list[AgentTask]
     missing_information: str | None
+    other_merchant: Literal["none", "data_request", "mixed", "mention"]
 
 
 class AgentReport(BaseModel):
@@ -54,6 +56,9 @@ class AgentReport(BaseModel):
     latency_ms: int = Field(ge=0)
     usage: TokenUsage | None
     tool_calls: list[ToolCallRecord]
+    sources: list[Source] = Field(
+        description="Every source this agent retrieved, cited in the answer or not."
+    )
 
 
 class ChatResponse(BaseModel):
@@ -64,7 +69,10 @@ class ChatResponse(BaseModel):
     answer_origin: Literal["model", "fallback"]
     decision: DecisionView
     agents: list[AgentReport]
-    sources: list[Source]
+    sources: list[Source] = Field(description="Only the sources cited in the answer.")
+    guardrails: list[GuardrailFinding] = Field(
+        description="What the guardrail checks found, per kind, action and location. No values."
+    )
     latency_ms: int = Field(ge=0)
     usage: TokenUsage
 
@@ -94,6 +102,7 @@ def decision_view(decision: RouterDecision) -> DecisionView:
         steps=[list(step) for step in plan.steps] if plan else [],
         tasks=list(plan.tasks) if plan else [],
         missing_information=decision.missing_information,
+        other_merchant=decision.other_merchant,
     )
 
 
@@ -108,6 +117,7 @@ def _report(result: AgentResult) -> AgentReport:
             call.model_copy(update={"arguments": mask_pii(call.arguments)})
             for call in result.tool_calls
         ],
+        sources=list(result.sources),
     )
 
 
@@ -135,7 +145,7 @@ def build_chat_response(
     if decision is None or not answer:
         raise ValueError("state has no decision or answer")
     findings: list[AgentResult] = list(state.get("findings") or [])
-    if decision.action == "clarify":
+    if decision.action != "execute":
         findings = []
     usage = sum_usage(
         state.get("router_usage"),
@@ -150,7 +160,8 @@ def build_chat_response(
         answer_origin=state.get("answer_origin") or "model",
         decision=decision_view(decision),
         agents=[_report(r) for r in ordered_findings(findings)],
-        sources=dedup_sources(findings),
+        sources=list(state.get("cited_sources") or []),
+        guardrails=merge(state.get("guardrails")),
         latency_ms=max(0, latency_ms),
         usage=usage or TokenUsage(),
     )

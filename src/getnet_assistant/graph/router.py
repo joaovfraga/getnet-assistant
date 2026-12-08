@@ -79,6 +79,7 @@ def fallback_decision(message: str, reason: str = "router_output_invalid") -> Ro
         reason=reason,
         plan=None,
         missing_information="what the user needs help with",
+        other_merchant="none",
     )
 
 

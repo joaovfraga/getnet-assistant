@@ -12,7 +12,7 @@ from typing import Any
 from fastapi import APIRouter, Request
 from fastapi.responses import JSONResponse
 
-from getnet_assistant.agents.personality import fallback_answer
+from getnet_assistant.agents.personality import decline_body, fallback_answer, finalize_answer
 from getnet_assistant.api.errors import (
     REQUEST_ID_HEADER,
     TIMEOUT_MESSAGE,
@@ -26,6 +26,7 @@ from getnet_assistant.api.models import (
     build_chat_response,
 )
 from getnet_assistant.graph.context import RunContext
+from getnet_assistant.guardrails.pii import SensitiveValues
 
 router = APIRouter()
 
@@ -62,11 +63,13 @@ async def chat(body: ChatRequest, request: Request) -> JSONResponse:
         clock=deps.clock,
         deadline=deadline,
         user_id=body.user_id,
+        raw_message=body.message,
+        sensitive=SensitiveValues(),
     )
+    # The raw message stays in the run context; input_guard writes the checked one to state.
     initial: dict[str, Any] = {
         "request_id": request_id,
         "user_id": body.user_id,
-        "message": body.message,
         "now": now,
         "decision": None,
         "step_index": 0,
@@ -75,6 +78,10 @@ async def chat(body: ChatRequest, request: Request) -> JSONResponse:
         "answer_origin": None,
         "router_usage": None,
         "personality_usage": None,
+        "other_merchant_ids": [],
+        "injection_removed": 0,
+        "guardrails": [],
+        "cited_sources": [],
     }
     last: dict[str, Any] | None = None
     failure: BaseException | None = None
@@ -91,10 +98,23 @@ async def chat(body: ChatRequest, request: Request) -> JSONResponse:
 
     state = dict(last or {})
     if not state.get("final_answer") and state.get("decision") is not None:
-        state["final_answer"] = fallback_answer(
-            state["decision"], list(state.get("findings") or [])
+        decision = state["decision"]
+        body_text = (
+            decline_body(decision)
+            if decision.action == "decline"
+            else fallback_answer(decision, list(state.get("findings") or []))
         )
-        state["answer_origin"] = "fallback"
+        answer, origin, cited, found = finalize_answer(
+            body_text,
+            decision=decision,
+            state=state,
+            ctx=context,
+            origin="fallback",
+        )
+        state["final_answer"] = answer
+        state["answer_origin"] = origin
+        state["cited_sources"] = cited
+        state["guardrails"] = list(state.get("guardrails") or []) + found
     latency_ms = int((time.perf_counter() - started) * 1000)
     try:
         response = build_chat_response(state, request_id, trace_id, latency_ms)

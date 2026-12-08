@@ -1,6 +1,12 @@
-"""The personality node: the only writer (FR-018), with a deterministic fallback (FR-021)."""
+"""The personality node: the only writer (FR-018), with a deterministic fallback (FR-021).
+
+Spec 002: every answer, whatever its origin (model, clarification, fallback, decline), goes
+through `finalize_answer` as the last step (research R6).
+"""
 
 from __future__ import annotations
+
+from typing import Any, Literal
 
 from langchain_core.messages import HumanMessage, SystemMessage
 
@@ -14,9 +20,15 @@ from getnet_assistant.graph.state import (
     GraphState,
     Language,
     RouterDecision,
+    Source,
     TokenUsage,
 )
+from getnet_assistant.guardrails.findings import GuardrailFinding
+from getnet_assistant.guardrails.notices import notice
 from getnet_assistant.prompts import load_prompt
+
+AnswerOrigin = Literal["model", "fallback"]
+REFUSED_INSTRUCTION = "refused_instruction"
 
 LANGUAGE_NAMES = {"pt": "Brazilian Portuguese", "en": "English", "es": "Spanish"}
 CONTENT_LIMIT = 900
@@ -160,12 +172,72 @@ def build_personality_input(state: GraphState, decision: RouterDecision) -> str:
     return "\n".join(parts)
 
 
+def finalize_answer(
+    body: str,
+    *,
+    decision: RouterDecision,
+    state: GraphState | dict[str, Any],
+    ctx: RunContext,
+    origin: AnswerOrigin,
+) -> tuple[str, AnswerOrigin, list[Source], list[GuardrailFinding]]:
+    """The output guard (research R6), pure and deterministic, run on every answer.
+
+    Order: secrets → citations → personal data → notices. Returns the answer, its origin, the
+    cited sources and the findings.
+    """
+    findings: list[GuardrailFinding] = []
+    agent_findings = [] if decision.action != "execute" else list(state.get("findings") or [])
+
+    # 1. Secrets (US3)
+
+    # 2. Citations (US4)
+    cited = dedup_sources(agent_findings)
+
+    # 3. Personal data (US2)
+
+    # 4. Notices (US1, US3)
+    answer = body.strip()
+    return answer, origin, cited, findings
+
+
+def decline_body(decision: RouterDecision) -> str:
+    """A decline needs no model: empty for a refused instruction (the refusal notice is added
+    by `finalize_answer`), the other-merchant decline notice otherwise (research R9)."""
+    if decision.intent == REFUSED_INSTRUCTION:
+        return ""
+    return notice("other_merchant_decline", decision.language)
+
+
+def _final(
+    body: str,
+    origin: AnswerOrigin,
+    *,
+    decision: RouterDecision,
+    state: GraphState,
+    ctx: RunContext,
+    usage: TokenUsage | None,
+) -> dict:
+    answer, origin, cited, findings = finalize_answer(
+        body, decision=decision, state=state, ctx=ctx, origin=origin
+    )
+    return {
+        "final_answer": answer,
+        "answer_origin": origin,
+        "cited_sources": cited,
+        "guardrails": findings,
+        "personality_usage": usage,
+    }
+
+
 async def personality_node(state: GraphState, runtime) -> dict:
     ctx: RunContext = runtime.context
     decision: RouterDecision = state["decision"]
     findings = list(state.get("findings") or [])
     language: Language = decision.language
     usage: TokenUsage | None = None
+    final = {"decision": decision, "state": state, "ctx": ctx}
+    if decision.action == "decline":  # a fixed text, no model call
+        return _final(decline_body(decision), "fallback", usage=None, **final)
     try:
         if seconds_left(ctx.deadline) < ctx.settings.PERSONALITY_RESERVE_SECONDS / 2:
             raise TimeoutError("not enough time left for the writer")
@@ -189,14 +261,6 @@ async def personality_node(state: GraphState, runtime) -> dict:
         content = message.content if isinstance(message.content, str) else ""
         if not content.strip():
             raise ValueError("empty answer")
-        return {
-            "final_answer": content.strip(),
-            "answer_origin": "model",
-            "personality_usage": usage,
-        }
     except Exception:  # model failure, timeout or empty answer => deterministic fallback
-        return {
-            "final_answer": fallback_answer(decision, findings),
-            "answer_origin": "fallback",
-            "personality_usage": usage,
-        }
+        return _final(fallback_answer(decision, findings), "fallback", usage=usage, **final)
+    return _final(content.strip(), "model", usage=usage, **final)

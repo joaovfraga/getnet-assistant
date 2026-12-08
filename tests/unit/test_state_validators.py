@@ -23,6 +23,7 @@ def _decision(**overrides):
         "reason": "r",
         "plan": {"steps": [["knowledge"]], "tasks": [_task("knowledge")]},
         "missing_information": None,
+        "other_merchant": "none",
     }
     base.update(overrides)
     return base
@@ -118,7 +119,44 @@ def test_router_schema_has_no_defaults():
         "reason",
         "plan",
         "missing_information",
+        "other_merchant",
     }
+
+
+def test_valid_decline():
+    d = RouterDecision.model_validate(
+        _decision(
+            action="decline",
+            intent="other_merchant_data",
+            plan=None,
+            other_merchant="data_request",
+        )
+    )
+    assert d.plan is None and d.missing_information is None
+
+
+def test_decline_with_plan_rejected():
+    with pytest.raises(ValidationError, match="action 'decline' requires plan to be null"):
+        RouterDecision.model_validate(_decision(action="decline", other_merchant="data_request"))
+
+
+def test_decline_with_missing_information_rejected():
+    with pytest.raises(ValidationError, match="missing_information to be null"):
+        RouterDecision.model_validate(
+            _decision(action="decline", plan=None, missing_information="what")
+        )
+
+
+def test_missing_other_merchant_rejected():
+    data = _decision()
+    del data["other_merchant"]
+    with pytest.raises(ValidationError, match="other_merchant"):
+        RouterDecision.model_validate(data)
+
+
+def test_unknown_other_merchant_rejected():
+    with pytest.raises(ValidationError):
+        RouterDecision.model_validate(_decision(other_merchant="maybe"))
 
 
 def test_source_requires_absolute_url():

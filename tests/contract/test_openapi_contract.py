@@ -77,13 +77,16 @@ def _required(spec, name):
         "Source",
         "TokenUsage",
         "ErrorResponse",
+        "GuardrailFinding",
     ],
 )
 def test_required_fields_match(design, served, name):
     assert _required(served, name) == _required(design, name)
 
 
-@pytest.mark.parametrize("name", ["ChatRequest", "ChatResponse", "ErrorResponse"])
+@pytest.mark.parametrize(
+    "name", ["ChatRequest", "ChatResponse", "ErrorResponse", "GuardrailFinding"]
+)
 def test_enums_match(design, served, name):
     design_schema = _components(design)[name]
     served_schema = _components(served)[name]
