@@ -22,18 +22,12 @@ from getnet_assistant.backend.repository import (
 )
 from getnet_assistant.clock import today as local_today
 from getnet_assistant.config import Settings
+from getnet_assistant.guardrails.pii import mask_value
 from getnet_assistant.tools import AgentTool, invalid_arguments
 
 MAX_RANGE_DAYS = 90
 MAX_ITEMS = 60
 NOT_FOUND = {"error": "merchant_not_found", "message": "No merchant account found for this user."}
-
-
-def mask_cnpj(cnpj: str) -> str:
-    digits = "".join(c for c in cnpj if c.isdigit())
-    if len(digits) != 14:
-        return "**.***.***/****-**"
-    return f"{digits[:2]}.***.***/{digits[8:12]}-**"
 
 
 def _money(value: Decimal) -> str:
@@ -100,7 +94,7 @@ def build_support_tools(
         if isinstance(profile, NotFound):
             return dict(NOT_FOUND)
         data = profile.model_dump(mode="json")
-        data["cnpj"] = mask_cnpj(profile.cnpj)
+        data["cnpj"] = mask_value("cnpj", profile.cnpj)  # a known field, whatever its digits
         return {"profile": data}
 
     async def get_sales_statement(args: SalesArgs) -> dict[str, Any]:
@@ -220,6 +214,7 @@ def build_support_tools(
             ),
             args_schema=NoArgs,
             fn=get_merchant_profile,
+            masks_result=True,
         ),
         AgentTool(
             name="get_sales_statement",
@@ -231,6 +226,7 @@ def build_support_tools(
             ),
             args_schema=SalesArgs,
             fn=get_sales_statement,
+            masks_result=True,
         ),
         AgentTool(
             name="get_receivables_schedule",
@@ -243,6 +239,7 @@ def build_support_tools(
             ),
             args_schema=ReceivablesArgs,
             fn=get_receivables_schedule,
+            masks_result=True,
         ),
         AgentTool(
             name="get_terminal_status",
@@ -252,5 +249,6 @@ def build_support_tools(
             ),
             args_schema=TerminalArgs,
             fn=get_terminal_status,
+            masks_result=True,
         ),
     ]

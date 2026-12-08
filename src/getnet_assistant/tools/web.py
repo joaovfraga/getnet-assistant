@@ -7,6 +7,8 @@ from typing import Protocol
 
 from pydantic import BaseModel
 
+from getnet_assistant.guardrails.pii import mask_text
+
 
 class WebSearchUnavailable(Exception):
     """Web search is not configured or cannot be reached."""
@@ -46,6 +48,7 @@ class TavilyWebSearch:
             from tavily import AsyncTavilyClient
 
             self._client = AsyncTavilyClient(api_key=self.api_key)
+        query = mask_text(query)[0]  # defense in depth: idempotent on an already masked query
         raw = await self._client.search(query, max_results=self.max_results, search_depth="basic")
         results = [
             WebResult(

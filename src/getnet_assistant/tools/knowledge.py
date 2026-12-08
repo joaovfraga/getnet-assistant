@@ -1,4 +1,8 @@
-"""Knowledge tools (data-model.md §4): `search_knowledge_base` (and `web_search`, US5)."""
+"""Knowledge tools (data-model.md §4): `search_knowledge_base` (and `web_search`, US5).
+
+Spec 002 (FR-012): the query is masked before it leaves the process, in both tools. Results from
+the knowledge base and the web are never masked as input.
+"""
 
 from __future__ import annotations
 
@@ -10,8 +14,10 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from getnet_assistant.config import Settings
 from getnet_assistant.graph.state import Source
+from getnet_assistant.guardrails.findings import finding
+from getnet_assistant.guardrails.pii import mask_text
 from getnet_assistant.rag.retriever import Retriever
-from getnet_assistant.tools import AgentTool
+from getnet_assistant.tools import FINDINGS_KEY, AgentTool
 from getnet_assistant.tools.web import WebSearch, WebSearchUnavailable
 
 
@@ -83,6 +89,13 @@ def _kb_error(exc: BaseException, timed_out: bool) -> dict[str, Any]:
     return {"error": "kb_unavailable", "message": "The knowledge base is unavailable right now."}
 
 
+def _masked_query(query: str) -> tuple[str, dict[str, Any]]:
+    """The query to send, and the reserved findings entry for the specialist loop."""
+    masked, counts = mask_text(query)
+    found = finding("personal_data", "mask", "search_query", sum(counts.values()))
+    return masked, ({FINDINGS_KEY: found} if found else {})
+
+
 def build_knowledge_tools(
     retriever: Retriever,
     web_search: WebSearch,
@@ -90,11 +103,11 @@ def build_knowledge_tools(
     settings: Settings,
 ) -> list[AgentTool]:
     async def search_knowledge_base(args: SearchArgs) -> dict[str, Any]:
-        hits = await retriever.search(
-            args.query, source_site=args.source_site, top_k=settings.KB_TOP_K
-        )
+        query, reported = _masked_query(args.query)
+        hits = await retriever.search(query, source_site=args.source_site, top_k=settings.KB_TOP_K)
         return {
-            "query": args.query,
+            **reported,
+            "query": query,
             "hits": [
                 {
                     "text": h.text,
@@ -112,9 +125,11 @@ def build_knowledge_tools(
         }
 
     async def web_search_tool(args: WebSearchArgs) -> dict[str, Any]:
-        response = await web_search.search(args.query)
+        query, reported = _masked_query(args.query)
+        response = await web_search.search(query)
         return {
-            "query": args.query,
+            **reported,
+            "query": query,
             "results": [r.model_dump() for r in response.results],
             "retrieved_at": response.retrieved_at.isoformat(),
         }

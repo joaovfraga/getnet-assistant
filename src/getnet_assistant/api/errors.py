@@ -1,6 +1,7 @@
 """JSON error responses (FR-003): 422 validation_error, 500 internal_error, 504 request_timeout.
 
-Every response carries `request_id`, also in the `X-Request-ID` header.
+Every response carries `request_id`, also in the `X-Request-ID` header. Logged text goes through
+the shared masking (spec 002 FR-012, FR-015) and never includes exception messages.
 """
 
 from __future__ import annotations
@@ -14,6 +15,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from getnet_assistant.api.models import ErrorBody, ErrorDetail, ErrorResponse
+from getnet_assistant.guardrails.pii import mask_text
 
 logger = logging.getLogger("getnet_assistant.api")
 
@@ -21,6 +23,18 @@ REQUEST_ID_HEADER = "X-Request-ID"
 INTERNAL_MESSAGE = "An unexpected error occurred. Please try again."
 TIMEOUT_MESSAGE = "The request took too long and no answer could be built. Please try again."
 VALIDATION_MESSAGE = "The request body is invalid."
+
+
+class InternalFailure(Exception):
+    """A content-free stand-in for a failure whose message may hold request data."""
+
+    def __init__(self, kind: str) -> None:
+        super().__init__(kind)
+        self.kind = kind
+
+
+def log_error(message: str) -> None:
+    logger.error("%s", mask_text(message)[0])
 
 
 def request_id_of(request: Request) -> str:
@@ -84,7 +98,8 @@ async def http_handler(request: Request, exc: StarletteHTTPException) -> JSONRes
 
 async def unhandled_handler(request: Request, exc: Exception) -> JSONResponse:
     request_id = request_id_of(request)
-    logger.error("unhandled error request_id=%s type=%s", request_id, type(exc).__name__)
+    kind = exc.kind if isinstance(exc, InternalFailure) else type(exc).__name__
+    log_error(f"unhandled error request_id={request_id} type={kind}")
     return error_response(request_id, 500, "internal_error", INTERNAL_MESSAGE)
 
 

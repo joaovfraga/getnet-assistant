@@ -3,8 +3,9 @@ import json
 import pytest
 
 from getnet_assistant.backend.json_repository import JsonMerchantRepository
+from getnet_assistant.guardrails import pii
 from getnet_assistant.tools import tool_status
-from getnet_assistant.tools.customer_support import build_support_tools, mask_cnpj
+from getnet_assistant.tools.customer_support import build_support_tools
 
 
 @pytest.fixture
@@ -98,9 +99,10 @@ async def test_receivables_yesterday_totals_per_method(tools):
 
 async def test_profile_masks_cnpj(tools):
     result = await _run(tools["get_merchant_profile"])
-    assert result["profile"]["cnpj"] == "11.***.***/0001-**"
+    # Spec 002 (FR-013, FR-015): the shared masked form keeps the last 2 digits
+    assert result["profile"]["cnpj"] == "**.***.***/****-81"
     assert "11.222.333/0001-81" not in json.dumps(result)
-    assert mask_cnpj("12.345.678/0001-95") == "12.***.***/0001-**"
+    assert pii.mask_value("cnpj", "12.345.678/0001-95") == "**.***.***/****-95"
 
 
 async def test_sales_show_only_card_last4(tools):

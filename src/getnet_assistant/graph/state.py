@@ -14,6 +14,7 @@ from typing import Annotated, Any, Literal, TypedDict
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
 from getnet_assistant.guardrails.findings import GuardrailFinding
+from getnet_assistant.guardrails.pii import mask_data
 
 AgentName = Literal["knowledge", "customer_support"]
 Language = Literal["pt", "en", "es"]
@@ -212,19 +213,5 @@ class GraphState(TypedDict, total=False):
 
 # --- PII masking -----------------------------------------------------------------------------
 
-_CNPJ = re.compile(r"(?<!\d)\d{2}\.?\d{3}\.?\d{3}/?\d{4}-?\d{2}(?!\d)")
-_CARD = re.compile(r"(?<!\d)(?:\d[ -]?){12,18}(\d{4})(?!\d)")
-_CPF = re.compile(r"(?<!\d)\d{3}\.?\d{3}\.?\d{3}-?\d{2}(?!\d)")
-
-
-def mask_pii(value: Any) -> Any:
-    """Mask CNPJ, card-number and CPF patterns in strings (recursively in lists and dicts)."""
-    if isinstance(value, str):
-        masked = _CNPJ.sub("**.***.***/****-**", value)
-        masked = _CARD.sub(lambda m: "**** **** **** " + m.group(1), masked)
-        return _CPF.sub("***.***.***-**", masked)
-    if isinstance(value, dict):
-        return {k: mask_pii(v) for k, v in value.items()}
-    if isinstance(value, list | tuple):
-        return [mask_pii(v) for v in value]
-    return value
+# One shared masking capability (spec 002 FR-015): kept under its old name for existing imports.
+mask_pii = mask_data

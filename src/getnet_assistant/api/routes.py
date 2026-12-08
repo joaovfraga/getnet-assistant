@@ -16,6 +16,7 @@ from getnet_assistant.agents.personality import decline_body, fallback_answer, f
 from getnet_assistant.api.errors import (
     REQUEST_ID_HEADER,
     TIMEOUT_MESSAGE,
+    InternalFailure,
     error_response,
     request_id_of,
 )
@@ -117,12 +118,15 @@ async def chat(body: ChatRequest, request: Request) -> JSONResponse:
         state["guardrails"] = list(state.get("guardrails") or []) + found
     latency_ms = int((time.perf_counter() - started) * 1000)
     try:
-        response = build_chat_response(state, request_id, trace_id, latency_ms)
+        response = build_chat_response(
+            state, request_id, trace_id, latency_ms, sensitive=context.sensitive
+        )
     except ValueError:
         if isinstance(failure, TimeoutError):
             return error_response(request_id, 504, "request_timeout", TIMEOUT_MESSAGE)
         if failure is not None:
-            raise failure from None
+            # The original message may hold request data: only its type goes on (FR-012)
+            raise InternalFailure(type(failure).__name__) from None
         raise
     return JSONResponse(
         content=response.model_dump(mode="json"), headers={REQUEST_ID_HEADER: request_id}

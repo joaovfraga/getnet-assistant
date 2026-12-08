@@ -112,7 +112,7 @@ or the response. The masked form is present. Public Getnet contact information i
 
 > **NOTE: Write these tests FIRST, ensure they FAIL before implementation**
 
-- [ ] T027 [P] [US2] Write tests/unit/test_pii.py as `pytest.mark.parametrize` tables (research R2), covering:
+- [X] T027 [P] [US2] Write tests/unit/test_pii.py as `pytest.mark.parametrize` tables (research R2), covering:
   - Detection: valid and invalid CPF, CNPJ and cards, formatted, unformatted and split by spaces (`123 456 789 09`).
   - Phones: FR-011a, an invalid DDD, the wrong digit after the DDD (`11 1234 5678`), with and without `+55`/`55`.
   - E-mail detection.
@@ -120,12 +120,12 @@ or the response. The masked form is present. Public Getnet contact information i
   - Never masked: amounts, dates, times, `ADQ 4-91`, sale, receivable and terminal ids (including a Luhn-valid sale id), last-4 fields, all-equal digits.
   - `mask_text` is idempotent.
   - `mask_answer`: CPF and card always masked; CNPJ, e-mail and phone masked only when in `SensitiveValues`; the URLs of cited sources are left alone.
-- [ ] T028 [P] [US2] Add to tests/unit/test_pii.py the **phone comparison test** for the FR-012b answer check.
+- [X] T028 [P] [US2] Add to tests/unit/test_pii.py the **phone comparison test** for the FR-012b answer check.
   - `normalize_phone("+55 51 99876-5432") == normalize_phone("(51) 99876-5432") == "51998765432"`, and the same for `55 51 99876-5432` and `51998765432`.
   - Seen in the message as `+55 51 99876-5432`, the number is masked in an answer that writes `(51) 99876-5432`. Seen as `(51) 99876-5432`, it is masked in an answer that writes `+55 51 99876-5432` or `51998765432` (US2 AS12).
   - A number whose DDD is 55 (`(55) 99876-5432`) normalizes to `55998765432`: the DDD is not mistaken for the country code.
   - A different number with the same last 4 digits is not masked.
-- [ ] T029 [P] [US2] Write tests/integration/test_guardrails_pii.py covering US2 AS1–AS12 and SC-003, using tests/fakes/leak_spy.py:
+- [X] T029 [P] [US2] Write tests/integration/test_guardrails_pii.py covering US2 AS1–AS12 and SC-003, using tests/fakes/leak_spy.py:
   - each kind of personal data in the message;
   - a scripted merchant tool result containing a CNPJ and a phone;
   - a knowledge query and a web query written by the model with a CPF (`search_query` finding);
@@ -134,23 +134,23 @@ or the response. The masked form is present. Public Getnet contact information i
   - a third party's CPF from a web result masked in the answer (AS10);
   - US2 AS9 / quickstart G6: a node raises with a CPF in the exception message and the log record has no clear-text value;
   - the question with masked data is still answered (FR-016).
-- [ ] T030 [US2] Update the masking tests (FR-029): `mask_pii` cases in tests/unit/test_state_validators.py move to the new masked forms and validation (an invalid CPF is no longer masked), and the CNPJ assertion in tests/unit/test_support_tools.py moves to `**.***.***/****-95` through `pii.mask_value`
+- [X] T030 [US2] Update the masking tests (FR-029): `mask_pii` cases in tests/unit/test_state_validators.py move to the new masked forms and validation (an invalid CPF is no longer masked), and the CNPJ assertion in tests/unit/test_support_tools.py moves to `**.***.***/****-95` through `pii.mask_value`
 
 ### Implementation for User Story 2
 
-- [ ] T031 [US2] Implement detection in src/getnet_assistant/guardrails/pii.py: precompiled patterns, the protected-span pass, digit runs with separators, CPF and CNPJ check digits, Luhn, the Anatel DDD list and the FR-011a phone rule, and `scan(text) -> list[PiiMatch]` (research R2; `data-model.md` `PiiMatch.kind`, `PiiMatch.start`, `PiiMatch.end`, `PiiMatch.normalized`; `data-model.md` "Validation rules")
-- [ ] T032 [US2] Implement `normalize_phone(text) -> str` in src/getnet_assistant/guardrails/pii.py and use it for `PiiMatch.normalized` of phones (`data-model.md` `PiiMatch.normalized`, `SensitiveValues.values`). Per `data-model.md` `PiiMatch.normalized`: keep the digits, then drop a leading `55` country code only when 12 or 13 digits remain (country code + 10 or 11 digits). The result is always the 10- or 11-digit national number, so `+55 51 99876-5432` and `(51) 99876-5432` both become `51998765432`, and a 10/11-digit number whose DDD is 55 keeps its DDD. Makes T028 pass.
-- [ ] T033 [US2] Implement `mask_value(kind, value)`, `mask_text(text, record=None) -> (str, counts)` (fills `SensitiveValues` when `record` is given), `mask_data(obj)` (walks dicts and lists) and `mask_answer(text, sensitive, protected_urls) -> (str, count)` (FR-012a and FR-012b, comparing `PiiMatch.normalized` with `SensitiveValues.contains`) in src/getnet_assistant/guardrails/pii.py (research R1, R3; `data-model.md` "Masked forms", `SensitiveValues.values`). Makes T027 pass.
-- [ ] T034 [US2] Replace the body of `mask_pii` in src/getnet_assistant/graph/state.py with a re-export of `guardrails.pii.mask_data`, so existing imports keep working (FR-015)
-- [ ] T035 [P] [US2] Add `masks_result: bool = False` to `AgentTool` in src/getnet_assistant/tools/__init__.py and set it to `True` on the four customer_support tools in src/getnet_assistant/tools/customer_support.py. Replace `mask_cnpj` with `pii.mask_value("cnpj", ...)` for the profile CNPJ (`data-model.md` `AgentTool.masks_result`; research R1).
-- [ ] T036 [US2] In src/getnet_assistant/agents/base.py, for tools with `masks_result=True`, mask the result with `mask_data` (record values in `ctx.sensitive`) before the model, the digest and the stored `ToolRun` see it. Return `personal_data/mask/tool_result` findings in the node's `guardrails` update (`data-model.md` `AgentTool.masks_result`, `RunContext.sensitive`, `GraphState.guardrails`). Knowledge and web results are never masked (FR-012, FR-014).
-- [ ] T037 [P] [US2] In src/getnet_assistant/tools/knowledge.py, mask the query with `mask_text` in both tool functions before `retriever.search` and `web_search.search`. Report a `personal_data/mask/search_query` finding through the agent's `guardrails` update (plan "Where the tool-level masking sits").
-- [ ] T038 [P] [US2] In src/getnet_assistant/tools/web.py, mask the query inside `TavilyWebSearch.search` right before the network call (defense in depth; idempotent)
-- [ ] T039 [US2] In src/getnet_assistant/graph/input_guard.py, fill the "personal data" slot: `mask_text(message, record=ctx.sensitive)`, write only the masked text to `GraphState.message`, and add a `personal_data/mask/message` finding (`data-model.md` `GraphState.message`, `RunContext.sensitive`; FR-012c)
-- [ ] T040 [US2] In `finalize_answer` in src/getnet_assistant/agents/personality.py, fill the "personal data" step: `mask_answer(answer, ctx.sensitive, protected_urls=cited source URLs)`, adding a `personal_data/mask/answer` finding when count > 0 (research R3, R6)
-- [ ] T041 [US2] In `build_chat_response` in src/getnet_assistant/api/models.py, add the response scrub: every public text field (decision intent, reason, tasks, missing_information; tool-call arguments; agent and public source titles) goes through the answer rules, with each hit added as a `personal_data/mask/response` finding (research R8)
-- [ ] T042 [P] [US2] In src/getnet_assistant/api/errors.py, pass any logged text through `pii.mask_text` (FR-012, FR-015)
-- [ ] T043 [US2] Run tests/unit/test_pii.py, tests/unit/test_state_validators.py, tests/unit/test_support_tools.py and tests/integration/test_guardrails_pii.py until they pass, then run the full suite
+- [X] T031 [US2] Implement detection in src/getnet_assistant/guardrails/pii.py: precompiled patterns, the protected-span pass, digit runs with separators, CPF and CNPJ check digits, Luhn, the Anatel DDD list and the FR-011a phone rule, and `scan(text) -> list[PiiMatch]` (research R2; `data-model.md` `PiiMatch.kind`, `PiiMatch.start`, `PiiMatch.end`, `PiiMatch.normalized`; `data-model.md` "Validation rules")
+- [X] T032 [US2] Implement `normalize_phone(text) -> str` in src/getnet_assistant/guardrails/pii.py and use it for `PiiMatch.normalized` of phones (`data-model.md` `PiiMatch.normalized`, `SensitiveValues.values`). Per `data-model.md` `PiiMatch.normalized`: keep the digits, then drop a leading `55` country code only when 12 or 13 digits remain (country code + 10 or 11 digits). The result is always the 10- or 11-digit national number, so `+55 51 99876-5432` and `(51) 99876-5432` both become `51998765432`, and a 10/11-digit number whose DDD is 55 keeps its DDD. Makes T028 pass.
+- [X] T033 [US2] Implement `mask_value(kind, value)`, `mask_text(text, record=None) -> (str, counts)` (fills `SensitiveValues` when `record` is given), `mask_data(obj)` (walks dicts and lists) and `mask_answer(text, sensitive, protected_urls) -> (str, count)` (FR-012a and FR-012b, comparing `PiiMatch.normalized` with `SensitiveValues.contains`) in src/getnet_assistant/guardrails/pii.py (research R1, R3; `data-model.md` "Masked forms", `SensitiveValues.values`). Makes T027 pass.
+- [X] T034 [US2] Replace the body of `mask_pii` in src/getnet_assistant/graph/state.py with a re-export of `guardrails.pii.mask_data`, so existing imports keep working (FR-015)
+- [X] T035 [P] [US2] Add `masks_result: bool = False` to `AgentTool` in src/getnet_assistant/tools/__init__.py and set it to `True` on the four customer_support tools in src/getnet_assistant/tools/customer_support.py. Replace `mask_cnpj` with `pii.mask_value("cnpj", ...)` for the profile CNPJ (`data-model.md` `AgentTool.masks_result`; research R1).
+- [X] T036 [US2] In src/getnet_assistant/agents/base.py, for tools with `masks_result=True`, mask the result with `mask_data` (record values in `ctx.sensitive`) before the model, the digest and the stored `ToolRun` see it. Return `personal_data/mask/tool_result` findings in the node's `guardrails` update (`data-model.md` `AgentTool.masks_result`, `RunContext.sensitive`, `GraphState.guardrails`). Knowledge and web results are never masked (FR-012, FR-014).
+- [X] T037 [P] [US2] In src/getnet_assistant/tools/knowledge.py, mask the query with `mask_text` in both tool functions before `retriever.search` and `web_search.search`. Report a `personal_data/mask/search_query` finding through the agent's `guardrails` update (plan "Where the tool-level masking sits").
+- [X] T038 [P] [US2] In src/getnet_assistant/tools/web.py, mask the query inside `TavilyWebSearch.search` right before the network call (defense in depth; idempotent)
+- [X] T039 [US2] In src/getnet_assistant/graph/input_guard.py, fill the "personal data" slot: `mask_text(message, record=ctx.sensitive)`, write only the masked text to `GraphState.message`, and add a `personal_data/mask/message` finding (`data-model.md` `GraphState.message`, `RunContext.sensitive`; FR-012c)
+- [X] T040 [US2] In `finalize_answer` in src/getnet_assistant/agents/personality.py, fill the "personal data" step: `mask_answer(answer, ctx.sensitive, protected_urls=cited source URLs)`, adding a `personal_data/mask/answer` finding when count > 0 (research R3, R6)
+- [X] T041 [US2] In `build_chat_response` in src/getnet_assistant/api/models.py, add the response scrub: every public text field (decision intent, reason, tasks, missing_information; tool-call arguments; agent and public source titles) goes through the answer rules, with each hit added as a `personal_data/mask/response` finding (research R8)
+- [X] T042 [P] [US2] In src/getnet_assistant/api/errors.py, pass any logged text through `pii.mask_text` (FR-012, FR-015)
+- [X] T043 [US2] Run tests/unit/test_pii.py, tests/unit/test_state_validators.py, tests/unit/test_support_tools.py and tests/integration/test_guardrails_pii.py until they pass, then run the full suite
 
 **Checkpoint**: US2 works on its own. No clear-text personal value from the message or merchant data reaches a model, query, log or response. The phone comparison ignores formatting and the `+55` prefix.
 

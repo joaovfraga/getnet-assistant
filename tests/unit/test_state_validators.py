@@ -197,6 +197,14 @@ def test_mask_pii(raw, leak):
 
 
 def test_mask_pii_keeps_card_last4_dates_and_nested():
-    assert mask_pii("4111111111111111").endswith("1111")
+    # Spec 002 (FR-013): the masked forms keep the last digits; mask_pii is now the shared
+    # guardrails.pii.mask_data
+    assert mask_pii("4111111111111111") == "**** 1111"
     assert mask_pii("2026-12-06") == "2026-12-06"
-    assert mask_pii({"a": ["12.345.678/0001-95"], "n": 3}) == {"a": ["**.***.***/****-**"], "n": 3}
+    assert mask_pii({"a": ["12.345.678/0001-95"], "n": 3}) == {"a": ["**.***.***/****-95"], "n": 3}
+
+
+def test_mask_pii_validates_before_masking():
+    # Spec 002 (FR-011, US2 AS5): a number that fails its check digits is not masked
+    assert mask_pii("CPF 123.456.789-00") == "CPF 123.456.789-00"
+    assert mask_pii("CPF 123.456.789-09") == "CPF ***.***.***-09"

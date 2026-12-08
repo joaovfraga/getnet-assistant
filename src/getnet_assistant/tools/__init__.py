@@ -3,6 +3,10 @@
 A tool function returns a JSON-serializable dict. A top-level `error` key marks a failure the
 model can see; `tool_status()` maps it to a `ToolCallRecord.status`. Exceptions propagate to the
 specialist loop, which applies the runtime limits and then asks the tool for `on_error(exc)`.
+
+Spec 002: a tool with `masks_result=True` (merchant data) has its result masked by the loop
+before the model, the digest or the record sees it. A tool may report guardrail findings under
+the reserved `FINDINGS_KEY`; the loop removes that key before anything else reads the result.
 """
 
 from __future__ import annotations
@@ -17,6 +21,7 @@ from pydantic import BaseModel
 from getnet_assistant.graph.state import Source, ToolStatus
 
 ToolFn = Callable[[BaseModel], Awaitable[dict[str, Any]]]
+FINDINGS_KEY = "_guardrails"
 
 _ERROR_STATUS: dict[str, ToolStatus] = {
     "merchant_not_found": "not_found",
@@ -51,6 +56,7 @@ class AgentTool:
     fn: ToolFn
     sources: Callable[[dict[str, Any]], list[Source]] = field(default=_no_sources)
     on_error: Callable[[BaseException, bool], dict[str, Any]] = field(default=_default_on_error)
+    masks_result: bool = False
 
     def as_langchain_tool(self) -> StructuredTool:
         """A schema-only tool for `bind_tools` (execution goes through the specialist loop)."""

@@ -25,6 +25,7 @@ from getnet_assistant.graph.state import (
 )
 from getnet_assistant.guardrails.findings import GuardrailFinding, finding
 from getnet_assistant.guardrails.notices import notice
+from getnet_assistant.guardrails.pii import mask_answer
 from getnet_assistant.prompts import load_prompt
 
 AnswerOrigin = Literal["model", "fallback"]
@@ -187,13 +188,16 @@ def finalize_answer(
     """
     findings: list[GuardrailFinding] = []
     agent_findings = [] if decision.action != "execute" else list(state.get("findings") or [])
+    text = body
 
     # 1. Secrets (US3)
 
     # 2. Citations (US4)
     cited = dedup_sources(agent_findings)
 
-    # 3. Personal data (US2)
+    # 3. Personal data (US2): CPF and cards always, other kinds when seen in this request
+    text, masked = mask_answer(text, ctx.sensitive, [source.url for source in cited])
+    findings += finding("personal_data", "mask", "answer", masked)
 
     # 4. Notices (US1, US3): fixed texts, each in its own paragraph, never edited afterwards
     notices: list[str] = []
@@ -202,7 +206,7 @@ def finalize_answer(
     elif _needs_other_merchant_notice(decision, state, agent_findings):
         notices.append(notice("other_merchant", decision.language))
         findings += finding("other_merchant", "notice", "answer")
-    answer = "\n\n".join(part for part in [*notices, body.strip()] if part)
+    answer = "\n\n".join(part for part in [*notices, text.strip()] if part)
     return answer, origin, cited, findings
 
 

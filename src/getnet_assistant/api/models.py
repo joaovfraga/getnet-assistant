@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections import Counter
 from typing import Annotated, Any, Literal
 
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
@@ -16,10 +17,10 @@ from getnet_assistant.graph.state import (
     Source,
     TokenUsage,
     ToolCallRecord,
-    mask_pii,
     sum_usage,
 )
-from getnet_assistant.guardrails.findings import GuardrailFinding, merge
+from getnet_assistant.guardrails.findings import GuardrailFinding, finding, merge
+from getnet_assistant.guardrails.pii import SensitiveValues, mask_answer, mask_data_counted
 
 _AGENT_ORDER = {"customer_support": 0, "knowledge": 1}
 
@@ -106,7 +107,47 @@ def decision_view(decision: RouterDecision) -> DecisionView:
     )
 
 
-def _report(result: AgentResult) -> AgentReport:
+class ResponseScrub:
+    """The last check over every public text field written by a model (research R8): personal
+    data by the answer rules; tool-call arguments by the full masking rules (what was sent)."""
+
+    def __init__(self, sensitive: SensitiveValues | None) -> None:
+        self.sensitive = sensitive or SensitiveValues()
+        self.counts: Counter[str] = Counter()
+
+    def text(self, value: str) -> str:
+        masked, count = mask_answer(value, self.sensitive)
+        self.counts["personal_data"] += count
+        return masked
+
+    def arguments(self, value: dict[str, Any]) -> dict[str, Any]:
+        masked, count = mask_data_counted(value)
+        self.counts["personal_data"] += count
+        return masked
+
+    def source(self, source: Source) -> Source:
+        return source.model_copy(update={"title": self.text(source.title)})
+
+    def decision(self, view: DecisionView) -> DecisionView:
+        return view.model_copy(
+            update={
+                "intent": self.text(view.intent),
+                "reason": self.text(view.reason),
+                "tasks": [t.model_copy(update={"task": self.text(t.task)}) for t in view.tasks],
+                "missing_information": (
+                    None
+                    if view.missing_information is None
+                    else self.text(view.missing_information)
+                ),
+            }
+        )
+
+    def findings(self) -> list[GuardrailFinding]:
+        return finding("personal_data", "mask", "response", self.counts["personal_data"])
+
+
+def _report(result: AgentResult, scrub: ResponseScrub | None = None) -> AgentReport:
+    scrub = scrub or ResponseScrub(None)
     return AgentReport(
         agent=result.agent,
         step=result.step,
@@ -114,10 +155,10 @@ def _report(result: AgentResult) -> AgentReport:
         latency_ms=result.latency_ms,
         usage=result.usage,
         tool_calls=[
-            call.model_copy(update={"arguments": mask_pii(call.arguments)})
+            call.model_copy(update={"arguments": scrub.arguments(call.arguments)})
             for call in result.tool_calls
         ],
-        sources=list(result.sources),
+        sources=[scrub.source(source) for source in result.sources],
     )
 
 
@@ -137,9 +178,16 @@ def dedup_sources(findings: list[AgentResult]) -> list[Source]:
 
 
 def build_chat_response(
-    state: dict[str, Any], request_id: str, trace_id: str, latency_ms: int
+    state: dict[str, Any],
+    request_id: str,
+    trace_id: str,
+    latency_ms: int,
+    sensitive: SensitiveValues | None = None,
 ) -> ChatResponse:
-    """Build the HTTP 200 body from a final (or fallback-completed) graph state."""
+    """Build the HTTP 200 body from a final (or fallback-completed) graph state.
+
+    Every public text field goes through the response scrub; each hit is a `response` finding.
+    """
     decision: RouterDecision | None = state.get("decision")
     answer = state.get("final_answer")
     if decision is None or not answer:
@@ -152,16 +200,20 @@ def build_chat_response(
         *(r.usage for r in findings),
         state.get("personality_usage"),
     )
+    scrub = ResponseScrub(sensitive)
+    view = scrub.decision(decision_view(decision))
+    agents = [_report(r, scrub) for r in ordered_findings(findings)]
+    sources = [scrub.source(s) for s in state.get("cited_sources") or []]
     return ChatResponse(
         request_id=request_id,
         trace_id=trace_id,
         answer=answer,
         language=decision.language,
         answer_origin=state.get("answer_origin") or "model",
-        decision=decision_view(decision),
-        agents=[_report(r) for r in ordered_findings(findings)],
-        sources=list(state.get("cited_sources") or []),
-        guardrails=merge(state.get("guardrails")),
+        decision=view,
+        agents=agents,
+        sources=sources,
+        guardrails=merge([*(state.get("guardrails") or []), *scrub.findings()]),
         latency_ms=max(0, latency_ms),
         usage=usage or TokenUsage(),
     )
