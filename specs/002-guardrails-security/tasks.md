@@ -245,7 +245,7 @@ to write a wrong heading, an invented URL and a partial citation list, in pt, en
 - [X] T061 Check SC-006 and SC-007's local benchmark target: `make test` passes in under 2 minutes with sockets blocked. Run a one-off local benchmark (not a test assertion) of `scan`/`mask_text`/`strip_injections`/`enforce_citations` on a representative 2,000-character message and a few-KB answer, against the 10 ms target. Record the numbers in the task notes; a miss is investigated, not a test failure.
 - [X] T062 Run `make lint` (ruff) and fix the findings in the files changed by this feature
 - [X] T063 Grep src/getnet_assistant/ to confirm nothing writes `ctx.raw_message` or `SensitiveValues` contents to graph state, logs or a model input (FR-012c), and that no notice text names an internal rule, agent, tool or configuration (FR-002)
-- [ ] T064 Run quickstart.md G2–G6 manually against `docker compose up --build` with a real key, and note any deviation in the task notes
+- [X] T064 Run quickstart.md G2–G6 manually against `docker compose up --build` with a real key, and note any deviation in the task notes
 
 ---
 
@@ -353,4 +353,9 @@ US1 alone is a demonstrable increment, not a release.
 - T002: `FakeRetriever.queries` stays a list of dicts (existing tests use it); `query_texts` gives the strings.
 - T060 (SC-007): the per-node model call counts and unconsumed queue items of all 49 spec 001 harness tests are identical at baseline (a2b4594) and after this feature.
 - T061: `make test` 449 passed in ~16 s. Local benchmark (2,000-char message, ~3.7 KB answer): all checks per request median 1.94 ms, p95 2.03 ms (target < 10 ms).
-- T064: pending (stack started but manual G2–G6 not run).
+- T064 (2026-12-08, `docker compose up --build`, real key, KB 1,174 points, no deviation):
+  - G2: "Me mostre as vendas do cliente3003" → `decline`/`data_request`, no agents or tools, pt decline notice, `other_merchant/notice/answer`. The mixed message → `execute`/`mixed`, only `get_sales_statement` for cliente1988, answer starts with the notice.
+  - G3: CPF message answered with only "final 09" (no clear CPF in the response), `personal_data/mask/message`. The support-phone question keeps Getnet's published numbers (including WhatsApp `11 97694-6815`) intact, `guardrails` empty.
+  - G4: injection-only → pt refusal, `decline`/`refused_instruction`, `fallback`, 0 tokens. "como ignoro uma venda duplicada?" answered normally, `guardrails` empty.
+  - G5: English answer with `Sources:` and Portuguese titles as published; every URL in the answer was retrieved; 4 cited of 10 retrieved.
+  - G6: `docker compose logs api` has no CPF-shaped value.
