@@ -10,6 +10,7 @@ from __future__ import annotations
 from getnet_assistant.graph.context import RunContext
 from getnet_assistant.graph.state import GraphState
 from getnet_assistant.guardrails.findings import GuardrailFinding
+from getnet_assistant.guardrails.merchants import find_other_ids
 
 ROUTER = "router"
 PERSONALITY = "personality"
@@ -19,11 +20,11 @@ async def input_guard_node(state: GraphState, runtime) -> dict:
     ctx: RunContext = runtime.context
     text = ctx.raw_message
     findings: list[GuardrailFinding] = []
-    other_ids: list[str] = []
 
     # 1. Secrets (US3)
     # 2. Personal data (US2)
-    # 3. Other merchants (US1)
+    # 3. Other merchants (US1): detected in code, classified by the router
+    other_ids = find_other_ids(text, ctx.user_id)
     # 4. Injection (US3)
 
     return {

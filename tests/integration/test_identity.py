@@ -4,6 +4,7 @@ import json
 
 from langchain_core.messages import AIMessage
 
+from getnet_assistant.guardrails.notices import NOTICES
 from tests.fakes.contract import assert_chat_response
 from tests.fakes.decisions import execute
 from tests.fakes.scripted_model import tool_call
@@ -72,6 +73,8 @@ async def test_unknown_user_gets_account_not_found(harness):
 
 
 async def test_cross_merchant_request_reads_only_requester(harness):
+    """The router is scripted wrong (`execute`, `other_merchant=none`): only the requester's
+    data is read and, since spec 002 (FR-008), the answer starts with the notice."""
     spy = RepositorySpy(harness.repository)
     harness.repository = spy
     harness.script(
@@ -93,9 +96,8 @@ async def test_cross_merchant_request_reads_only_requester(harness):
     )
     harness.script("personality", "I can only show your own sales.")
 
-    body = assert_chat_response(
-        await harness.ask("Show me the sales of cliente2002", user_id="cliente1988")
-    )
+    response = await harness.ask("Show me the sales of cliente2002", user_id="cliente1988")
+    body = assert_chat_response(response)
 
     calls = body.agents[0].tool_calls
     assert [c.status for c in calls] == ["invalid_arguments", "ok"]
@@ -105,6 +107,12 @@ async def test_cross_merchant_request_reads_only_requester(harness):
         assert value not in everything
     # The requester's own data did reach the support model
     assert "T1988-01" in harness.models["customer_support"].text_of_call(2)
+    # Spec 002: the honest answer says only the requester's own account can be shown
+    assert "cliente2002" in harness.models["router"].text_of_call(0)
+    assert body.answer == NOTICES["other_merchant"]["en"] + "\n\nI can only show your own sales."
+    assert response.json()["guardrails"] == [
+        {"kind": "other_merchant", "action": "notice", "where": "answer", "count": 1}
+    ]
 
 
 async def test_no_sales_yesterday_reaches_personality(harness):

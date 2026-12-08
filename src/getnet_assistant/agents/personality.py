@@ -23,7 +23,7 @@ from getnet_assistant.graph.state import (
     Source,
     TokenUsage,
 )
-from getnet_assistant.guardrails.findings import GuardrailFinding
+from getnet_assistant.guardrails.findings import GuardrailFinding, finding
 from getnet_assistant.guardrails.notices import notice
 from getnet_assistant.prompts import load_prompt
 
@@ -195,9 +195,32 @@ def finalize_answer(
 
     # 3. Personal data (US2)
 
-    # 4. Notices (US1, US3)
-    answer = body.strip()
+    # 4. Notices (US1, US3): fixed texts, each in its own paragraph, never edited afterwards
+    notices: list[str] = []
+    if decision.action == "decline" and decision.intent != REFUSED_INSTRUCTION:
+        findings += finding("other_merchant", "notice", "answer")  # the body is the notice
+    elif _needs_other_merchant_notice(decision, state, agent_findings):
+        notices.append(notice("other_merchant", decision.language))
+        findings += finding("other_merchant", "notice", "answer")
+    answer = "\n\n".join(part for part in [*notices, body.strip()] if part)
     return answer, origin, cited, findings
+
+
+def _needs_other_merchant_notice(
+    decision: RouterDecision, state: GraphState | dict[str, Any], findings: list[AgentResult]
+) -> bool:
+    """Research R4: another merchant was named and either the router classified the message as
+    asking for its data, or merchant data was read in this request (FR-008, not model-based)."""
+    if not state.get("other_merchant_ids"):
+        return False
+    if decision.other_merchant in ("data_request", "mixed"):
+        return True
+    return any(
+        call.status == "ok"
+        for result in findings
+        if result.agent == "customer_support"
+        for call in result.tool_calls
+    )
 
 
 def decline_body(decision: RouterDecision) -> str:

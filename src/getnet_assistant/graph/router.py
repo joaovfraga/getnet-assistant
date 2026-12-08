@@ -3,6 +3,9 @@
 The model gets the decision's JSON schema in strict structured-output mode; the cross-field
 rules are checked here by the Pydantic validators. An invalid output is retried once with the
 validation error appended, then the decision falls back to a clarification (FR-007).
+
+Spec 002: the prompt lists the other-merchant ids found by code, and the request-dependent rules
+of contracts/router-decision.schema.json (rules 6 to 8) are applied after parsing.
 """
 
 from __future__ import annotations
@@ -71,7 +74,10 @@ def guess_language(message: str) -> Language:
     return "pt"  # pragma: no cover
 
 
-def fallback_decision(message: str, reason: str = "router_output_invalid") -> RouterDecision:
+def fallback_decision(
+    message: str, reason: str = "router_output_invalid", other_ids: list[str] | None = None
+) -> RouterDecision:
+    """The clarify fallback. With other ids but no classification, it records a mention."""
     return RouterDecision(
         action="clarify",
         intent="unknown",
@@ -79,8 +85,41 @@ def fallback_decision(message: str, reason: str = "router_output_invalid") -> Ro
         reason=reason,
         plan=None,
         missing_information="what the user needs help with",
-        other_merchant="none",
+        other_merchant="mention" if other_ids else "none",
     )
+
+
+DATA_REQUEST_REASON = "The message only asks for another merchant's data."
+DECLINE_WITHOUT_IDS = (
+    "action 'decline' is only valid when the system found another merchant identifier in the "
+    "message, and none was found"
+)
+
+
+def apply_context_rules(
+    decision: RouterDecision, other_ids: list[str]
+) -> tuple[RouterDecision | None, str | None]:
+    """Schema rules 6 to 8. Returns (decision, error); an error is invalid output (retry)."""
+    if not other_ids:
+        if decision.action == "decline":
+            return None, DECLINE_WITHOUT_IDS
+        if decision.other_merchant != "none":
+            decision = decision.model_copy(update={"other_merchant": "none"})
+        return decision, None
+    if decision.other_merchant == "data_request" and decision.action != "decline":
+        return (
+            RouterDecision(
+                action="decline",
+                intent="other_merchant_data",
+                language=decision.language,
+                reason=DATA_REQUEST_REASON,
+                plan=None,
+                missing_information=None,
+                other_merchant="data_request",
+            ),
+            None,
+        )
+    return decision, None
 
 
 def _merchant_summary(context: MerchantContext) -> str:
@@ -116,6 +155,7 @@ def _parse(output: Any) -> tuple[RouterDecision | None, str | None, str]:
 async def router_node(state: GraphState, runtime) -> dict:
     ctx: RunContext = runtime.context
     message = state["message"]
+    other_ids = list(state.get("other_merchant_ids") or [])
     try:
         merchant_context = ctx.repository.get_context(ctx.user_id)
     except Exception:
@@ -125,7 +165,9 @@ async def router_node(state: GraphState, runtime) -> dict:
     reason = "router_output_invalid"
     try:
         prompt = load_prompt("router").render(
-            **date_values(state), merchant_context=_merchant_summary(merchant_context)
+            **date_values(state),
+            merchant_context=_merchant_summary(merchant_context),
+            other_merchant_ids=", ".join(other_ids) or "none",
         )
         model = ctx.models["router"].with_structured_output(
             ROUTER_SCHEMA, method="json_schema", strict=True, include_raw=True
@@ -151,6 +193,8 @@ async def router_node(state: GraphState, runtime) -> dict:
                 usage = sum_usage(usage, TokenUsage.from_metadata(raw.usage_metadata))
             decision, error, raw_text = _parse(output)
             if decision is not None:
+                decision, error = apply_context_rules(decision, other_ids)
+            if decision is not None:
                 break
             reason = "router_output_invalid"
             messages.append(AIMessage(content=raw_text or "(invalid output)"))
@@ -165,7 +209,7 @@ async def router_node(state: GraphState, runtime) -> dict:
     except Exception:
         decision = None
     if decision is None:
-        decision = fallback_decision(message, reason)
+        decision = fallback_decision(message, reason, other_ids)
     return {
         "merchant_context": merchant_context,
         "decision": decision,
