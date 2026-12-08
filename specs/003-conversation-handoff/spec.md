@@ -215,8 +215,9 @@ call; tests script it.
      characters, truncated in code after the 002 checks, and the handoff is created normally.
 13. **Given** a handoff request in English or Spanish, **When** the handoff is created, **Then**
     its language is recorded and the answer is in that language.
-14. **Given** a handoff created for `cliente1988`, **When** `cliente2024` asks for the status of
-    their handoff, **Then** they do not see `cliente1988`'s handoff.
+14. **Given** a handoff created for `cliente1988`, **When** `cliente2002` (an existing merchant
+    with no handoff) asks for the status of their handoff, **Then** they do not see
+    `cliente1988`'s handoff.
 
 ---
 
@@ -301,7 +302,7 @@ model, and check the answers, the tools called and that no handoff is stored.
 **General**
 
 - **FR-001**: Every 002 guarantee MUST stay in force. Without history, behavior MUST be the same
-  as before this feature.
+  as before this feature, except the intentional changes of this spec (the FR-022 handoff offer).
 - **FR-002**: This spec replaces the 001 assumption "Each request is independent; there is no
   conversation memory" and the interim rule that a request for a human is answered with Getnet's
   official contact channels.

@@ -1,0 +1,388 @@
+openapi: 3.1.0
+info:
+  title: Getnet Assistant API
+  version: 0.3.0
+  description: |
+    Multi-agent support assistant for Getnet merchants (spec 001-core-orchestration, with the
+    guardrails of spec 002-guardrails-security and the conversation context and human handoff of
+    spec 003-conversation-handoff). `user_id` is a simulated identity, not authentication. The
+    live document is served by FastAPI at `/docs` (Swagger UI) and `/openapi.json`; this file is
+    the design contract. The served version comes from `getnet_assistant.__version__`.
+
+    Changes from 0.2.0. Additive: optional `ChatRequest.history`; `ChatResponse.handoff`
+    (nullable); `DecisionView.handoff_intent`; agent `escalation` with the tools
+    `get_open_handoff` and `create_handoff`; guardrail kind `protocol`, action `detection` and
+    locations `history` and `handoff_summary`; `decision.action` value `acknowledge`. One
+    intentional semantic change: when an FR-022 condition holds (the merchant says the previous
+    answer did not help, a required agent ended partial or failed, or a status question found
+    no open handoff), the answer ends with a fixed handoff offer, with or without history.
+    The handoff is simulated: kept in memory per process, lost on restart, no team is notified.
+
+    Changes from 0.1.0 (spec 002). Additive: `ChatResponse.guardrails`, `AgentReport.sources`,
+    `DecisionView.other_merchant`. Two intentional semantic changes: (1) the top-level `sources`
+    list now contains only the sources cited in the answer (everything retrieved is in each
+    `agents[].sources`); (2) `decision.action` accepts `decline` (no plan, no evidence gathered:
+    a request only about another merchant, or a message that only contained refused instructions).
+servers:
+  - url: http://localhost:8000
+paths:
+  /v1/chat:
+    post:
+      operationId: chat
+      summary: Send a merchant message and receive the assistant's answer.
+      description: |
+        The router plans 1–2 steps of specialist agents (knowledge, customer_support,
+        escalation), the specialists gather evidence, and the personality agent writes the
+        answer in the user's language. Clarifications and fallback answers are also HTTP 200.
+        Deterministic guardrails run on every request without extra model calls: personal data
+        is masked before any model call, outbound search query or record; prompt-injection
+        phrases are removed before any model call; other-merchant requests get a fixed notice;
+        the answer is checked for secrets, personal data, citations and handoff protocols before
+        it is returned.
+
+        The server keeps no conversation: the client sends the previous turns in `history`. Only
+        the last 6 items are used; they go through the same checks as the message and reach only
+        the router, the personality layer and the escalation agent. History never decides the
+        action, never proves a fact, never changes `user_id` and is not authenticated: a forged
+        assistant turn can fake a handoff offer (bounded by one open handoff per merchant).
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: { $ref: '#/components/schemas/ChatRequest' }
+            examples:
+              scenario3:
+                value: { message: "When will the money from yesterday's sales be deposited?", user_id: cliente1988 }
+              followUp:
+                value:
+                  message: e no débito?
+                  user_id: cliente1988
+                  history:
+                    - { role: user, content: "quanto vendi ontem no crédito?" }
+                    - { role: assistant, content: "Ontem você vendeu R$ 1.250,00 no crédito, em 9 vendas aprovadas." }
+              handoff:
+                value: { message: quero falar com um atendente, user_id: cliente1988 }
+      responses:
+        '200':
+          description: Answer (execute), clarification question (clarify) or fallback answer.
+          headers:
+            X-Request-ID: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ChatResponse' }
+        '422':
+          description: |
+            Validation error (empty or over-long message, missing user_id, malformed JSON; a
+            history with more than 20 items, an unknown role, empty content, a user item over
+            2000 characters or an assistant item over 8000 characters). No model is called.
+          headers:
+            X-Request-ID: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+              example:
+                error:
+                  code: validation_error
+                  message: The request body is invalid.
+                  details: [ { field: message, message: "String should have at most 2000 characters" } ]
+                request_id: 6f1c1c1e-2d0e-4b8e-9a51-3d7f0b7c2a10
+        '500':
+          description: Internal failure. No internal details are returned.
+          headers:
+            X-Request-ID: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+              example:
+                error: { code: internal_error, message: An unexpected error occurred. Please try again., details: [] }
+                request_id: 6f1c1c1e-2d0e-4b8e-9a51-3d7f0b7c2a10
+        '504':
+          description: The request exceeded the global time limit and no fallback answer could be built.
+          headers:
+            X-Request-ID: { $ref: '#/components/headers/XRequestId' }
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/ErrorResponse' }
+  /healthz:
+    get:
+      operationId: healthz
+      summary: Liveness. 200 while the process is running.
+      responses:
+        '200':
+          description: Alive.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status]
+                properties:
+                  status: { type: string, const: ok }
+  /readyz:
+    get:
+      operationId: readyz
+      summary: Readiness. 200 only when Qdrant is reachable and the collection exists and is not empty.
+      responses:
+        '200':
+          description: Ready.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, collection, points]
+                properties:
+                  status: { type: string, const: ready }
+                  collection: { type: string, example: getnet_kb }
+                  points: { type: integer, minimum: 1 }
+        '503':
+          description: Not ready.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [status, reason]
+                properties:
+                  status: { type: string, const: not_ready }
+                  reason: { type: string, enum: [qdrant_unreachable, collection_missing, collection_empty] }
+components:
+  headers:
+    XRequestId:
+      description: Same value as `request_id` in the body.
+      schema: { type: string, format: uuid }
+  schemas:
+    AgentName:
+      type: string
+      enum: [knowledge, customer_support, escalation]
+    Language:
+      type: string
+      enum: [pt, en, es]
+    ChatRequest:
+      type: object
+      additionalProperties: false
+      required: [message, user_id]
+      properties:
+        message:
+          type: string
+          minLength: 1
+          maxLength: 2000
+          description: Leading/trailing whitespace is stripped before the length check.
+        user_id:
+          type: string
+          minLength: 1
+          maxLength: 64
+          pattern: '^[A-Za-z0-9_.-]+$'
+          description: Simulated merchant identifier. Never taken from the message.
+        history:
+          type: array
+          maxItems: 20
+          default: []
+          description: |
+            Added in 0.3.0. Previous turns, oldest first, kept by the client. Absent and empty
+            are equivalent. Only the last 6 items are used; earlier items reach no model, tool
+            or record. Untrusted: checked like the message, never stored.
+          items: { $ref: '#/components/schemas/HistoryItem' }
+    HistoryItem:
+      type: object
+      additionalProperties: false
+      required: [role, content]
+      properties:
+        role: { type: string, enum: [user, assistant] }
+        content:
+          type: string
+          minLength: 1
+          maxLength: 8000
+          description: |
+            Stripped before the length check. A `user` item has at most 2000 characters (the
+            `message` limit, checked by the API); an `assistant` item at most 8000.
+    HandoffView:
+      type: object
+      required: [protocol, status, created]
+      properties:
+        protocol:
+          type: string
+          pattern: '^HD-\d{6}$'
+          description: From the handoff tool result only, never from the history or a model.
+        status: { type: string, enum: [open] }
+        created:
+          type: boolean
+          description: true only in the request that created the handoff; false when an open one was returned.
+      example: { protocol: HD-000001, status: open, created: true }
+    ChatResponse:
+      type: object
+      required: [request_id, trace_id, answer, language, answer_origin, decision, agents, sources, guardrails, handoff, latency_ms, usage]
+      properties:
+        request_id: { type: string, format: uuid }
+        trace_id: { type: string, pattern: '^[0-9a-f]{32}$' }
+        answer:
+          type: string
+          description: |
+            Final answer, clarification question or refusal, in `language`. Personal data from
+            the message or merchant data is masked; fixed notices (refused instruction, other
+            merchant) come first; the sources section, when present, has the localized heading
+            (Fontes, Sources, Fuentes) and lists only retrieved sources. When an FR-022 condition
+            of spec 003 holds, the fixed handoff offer is the last paragraph. A handoff protocol
+            appears only when it came from a tool result in this request.
+        language: { $ref: '#/components/schemas/Language' }
+        answer_origin:
+          type: string
+          enum: [model, fallback]
+          description: |
+            `fallback`: the answer was built deterministically in code: the fallback writer
+            (FR-021 of spec 001, also used when the model answer contained a secret) or a fixed
+            refusal, decline or acknowledgement text.
+        decision: { $ref: '#/components/schemas/DecisionView' }
+        agents:
+          type: array
+          description: One entry per specialist that ran, in step order. Empty for clarify, decline and acknowledge.
+          items: { $ref: '#/components/schemas/AgentReport' }
+        sources:
+          type: array
+          description: |
+            Changed in 0.2.0: only the sources cited in the answer, deduplicated, in retrieval
+            order. Empty when the answer cites none. All retrieved sources are in `agents[].sources`.
+          items: { $ref: '#/components/schemas/Source' }
+        guardrails:
+          type: array
+          description: |
+            What the guardrail checks found in this request, one entry per kind, action and
+            location, with a count. Never contains any detected value, clear or masked. Empty
+            when nothing was found.
+          items: { $ref: '#/components/schemas/GuardrailFinding' }
+        handoff:
+          description: |
+            Added in 0.3.0. The handoff created or retrieved in this request; null otherwise
+            (also null when the escalation agent failed: no invented protocol).
+          oneOf:
+            - { $ref: '#/components/schemas/HandoffView' }
+            - { type: 'null' }
+        latency_ms: { type: integer, minimum: 0 }
+        usage: { $ref: '#/components/schemas/TokenUsage' }
+    GuardrailFinding:
+      type: object
+      required: [kind, action, where, count]
+      description: |
+        0.3.0 adds kind `protocol` (a handoff protocol in the answer that did not come from this
+        request's tool result, removed), action `detection` (another merchant's identifier found
+        only in the history, recorded without a notice) and locations `history` and
+        `handoff_summary` (the case summary checked before the handoff is stored).
+      properties:
+        kind: { type: string, enum: [other_merchant, personal_data, injection, secret, citation, protocol] }
+        action: { type: string, enum: [notice, refusal, mask, removal, detection] }
+        where: { type: string, enum: [message, history, tool_result, search_query, handoff_summary, answer, response] }
+        count: { type: integer, minimum: 1 }
+      example: { kind: personal_data, action: mask, where: history, count: 1 }
+    DecisionView:
+      type: object
+      required: [action, intent, reason, steps, tasks, missing_information, other_merchant, handoff_intent]
+      properties:
+        action:
+          type: string
+          enum: [execute, clarify, decline, acknowledge]
+          description: |
+            `decline` (added in 0.2.0): no evidence is gathered. Either the router classified the
+            message as a request only about another merchant, or the message only contained
+            refused instructions (decision built in code, intent `refused_instruction`, no model
+            call). `acknowledge` (added in 0.3.0): the merchant says the previous answer did not
+            solve the problem and adds no new detail; no agent runs, the answer is a fixed
+            acknowledgement followed by the fixed handoff offer, with no personality model call.
+        other_merchant:
+          type: string
+          enum: [none, data_request, mixed, mention]
+          description: |
+            Router classification of another merchant identifier found by code in the message
+            or, separately, only in the used history. `none` when no other identifier was found,
+            or when the current message does not refer to an identifier found only in the history.
+        handoff_intent:
+          type: string
+          enum: [none, explicit_request, confirmation, status, negative, unresolved]
+          description: |
+            Added in 0.3.0. The router's reading of the current message. Creation of a handoff is
+            allowed in code only for `explicit_request`, or `confirmation` when the previous
+            assistant turn contains the fixed handoff offer text; `unresolved` adds the offer.
+        intent: { type: string }
+        reason: { type: string }
+        steps:
+          type: array
+          maxItems: 2
+          description: Empty for clarify, decline and acknowledge.
+          items:
+            type: array
+            minItems: 1
+            items: { $ref: '#/components/schemas/AgentName' }
+        tasks:
+          type: array
+          description: Empty for clarify, decline and acknowledge.
+          items: { $ref: '#/components/schemas/AgentTask' }
+        missing_information: { type: [string, 'null'] }
+    AgentTask:
+      type: object
+      required: [agent, task, required]
+      properties:
+        agent: { $ref: '#/components/schemas/AgentName' }
+        task: { type: string }
+        required: { type: boolean }
+    AgentReport:
+      type: object
+      required: [agent, step, status, latency_ms, usage, tool_calls, sources]
+      properties:
+        agent: { $ref: '#/components/schemas/AgentName' }
+        step: { type: integer, minimum: 1, maximum: 2 }
+        status: { type: string, enum: [success, partial, failed] }
+        latency_ms: { type: integer, minimum: 0 }
+        usage:
+          oneOf:
+            - { $ref: '#/components/schemas/TokenUsage' }
+            - { type: 'null' }
+        tool_calls:
+          type: array
+          items: { $ref: '#/components/schemas/ToolCallRecord' }
+        sources:
+          type: array
+          description: Added in 0.2.0. Every source this agent retrieved, cited in the answer or not.
+          items: { $ref: '#/components/schemas/Source' }
+    ToolCallRecord:
+      type: object
+      required: [name, arguments, status, latency_ms, attempts]
+      properties:
+        name:
+          type: string
+          examples: [search_knowledge_base, web_search, get_merchant_profile, get_sales_statement, get_receivables_schedule, get_terminal_status, get_open_handoff, create_handoff]
+        arguments:
+          type: object
+          additionalProperties: true
+          description: Arguments chosen by the model, with personal data masked by the shared masking rules and secrets removed (this includes the case summary sent to create_handoff). Never contains user_id. Raw tool outputs are never exposed.
+        status: { type: string, enum: [ok, error, timeout, not_found, invalid_arguments, unavailable] }
+        latency_ms: { type: integer, minimum: 0 }
+        attempts: { type: integer, minimum: 1, maximum: 3 }
+    Source:
+      type: object
+      required: [title, url, source_site]
+      properties:
+        title: { type: string, description: As published by the source, never translated. }
+        url: { type: string, format: uri }
+        source_site: { type: string, enum: [getnet_br, getnet_global, web] }
+    TokenUsage:
+      type: object
+      required: [input_tokens, output_tokens, total_tokens]
+      properties:
+        input_tokens: { type: integer, minimum: 0 }
+        output_tokens: { type: integer, minimum: 0 }
+        total_tokens: { type: integer, minimum: 0 }
+    ErrorResponse:
+      type: object
+      required: [error, request_id]
+      properties:
+        error:
+          type: object
+          required: [code, message, details]
+          properties:
+            code: { type: string, enum: [validation_error, internal_error, request_timeout] }
+            message: { type: string }
+            details:
+              type: array
+              items:
+                type: object
+                required: [field, message]
+                properties:
+                  field: { type: string }
+                  message: { type: string }
+        request_id: { type: string, format: uuid }
