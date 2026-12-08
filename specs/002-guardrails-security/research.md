@@ -101,7 +101,11 @@ The router prompt receives it in a new line (`Other merchant identifiers found b
 or `none`). `RouterDecision` gains `other_merchant: none | data_request | mixed | mention` and
 `action` gains `decline` (plan null, missing_information null). Code normalizes the
 classification to `none` when no id was detected, and treats `decline` without detected ids as
-invalid output (the existing one-retry path). `dispatch` already sends anything other than
+invalid output (the existing one-retry path). When ids were detected and the model returned
+`other_merchant=data_request` with an action other than `decline`, code converts the decision to
+`decline` (plan and missing_information null, `intent=other_merchant_data`, the fixed reason
+"The message only asks for another merchant's data.", language kept). This is not invalid
+output: no retry and no extra model call (schema rule 8). `dispatch` already sends anything other than
 `execute` to personality.
 
 Notice rule, applied in code (FR-006 to FR-009 and the clarify edge case):

@@ -93,6 +93,7 @@ POST /v1/chat
   router (1 model call, unchanged count)                          │
   │  prompt gets other_merchant_ids; output has other_merchant     │
   │  decline without detected ids → invalid → retry once           │
+  │  ids + data_request + not decline → decline in code, no retry  │
   ├─ clarify / decline ───────────────────────────────────────────┤
   step agents (unchanged loop)                                     │
   │  merchant tools: result masked before model/digest/record      │
@@ -123,7 +124,7 @@ POST /v1/chat
 | `graph/context.py` | `RunContext` + `raw_message`, `sensitive` |
 | `graph/input_guard.py` (new node) | the input guard and its conditional edge function |
 | `graph/builder.py` | `START → input_guard`, conditional edge to `router` or `personality` |
-| `graph/router.py` | ids in the prompt; context rules (decline needs ids, `none` when no ids); fallback decision sets `other_merchant` |
+| `graph/router.py` | ids in the prompt; context rules (decline needs ids, `none` when no ids, `data_request` with ids converted to `decline` in code without retry); fallback decision sets `other_merchant` |
 | `prompts/router.md` (v2) | rule 7 rewritten: classification definitions, when to `decline`, tasks never mention other ids |
 | `agents/base.py` | mask results of tools with `masks_result=True` and record values in `ctx.sensitive`; return `guardrails` findings |
 | `tools/__init__.py`, `tools/customer_support.py` | `AgentTool.masks_result`; profile CNPJ through `pii.mask_value` (replaces `mask_cnpj`) |

@@ -35,7 +35,8 @@ Typical entries:
 ### PiiMatch (`pii.py`, internal)
 
 `kind` (`cpf` \| `cnpj` \| `card` \| `email` \| `phone`), `start`, `end`, `normalized` (digits
-only, or the lower-case e-mail). Never leaves the module except to `SensitiveValues`.
+only; for phones, the 10- or 11-digit national number: a leading `55` is dropped only when 12 or
+13 digits remain; for e-mails, the lower-case address). Never leaves the module except to `SensitiveValues`.
 
 ### SensitiveValues (`pii.py`, internal, request-scoped)
 
@@ -43,7 +44,7 @@ only, or the lower-case e-mail). Never leaves the module except to `SensitiveVal
 |-------|------|------|
 | `values` | `dict[kind, set[str]]` | normalized clear-text values seen in the user's message and merchant tool results |
 
-Methods: `add(match)`, `contains(kind, normalized) -> bool`. `__repr__` and `__str__` show counts
+Methods: `add(kind, normalized)`, `contains(kind, normalized) -> bool`. `__repr__` and `__str__` show counts
 only. Lives in `RunContext.sensitive`; never in graph state, never logged, never in a model input
 (FR-012c).
 
@@ -91,7 +92,11 @@ agent, tool or configuration (FR-002).
 Validators: `decline` ⇒ `plan` null and `missing_information` null (`execute` and `clarify` rules
 unchanged). Context rules checked in `router_node` after parsing: `decline` without detected ids
 is invalid output (retry once, then the existing clarify fallback); with no detected ids,
-`other_merchant` is set to `none`. See [contracts/router-decision.schema.json](contracts/router-decision.schema.json).
+`other_merchant` is set to `none`. With detected ids, `other_merchant=data_request` and an
+action other than `decline` is converted in code to `decline`: `plan` and
+`missing_information` become null, `intent` becomes `other_merchant_data`, `reason` becomes
+"The message only asks for another merchant's data." and `language` is kept. The conversion is
+not invalid output: no retry and no extra model call. See [contracts/router-decision.schema.json](contracts/router-decision.schema.json).
 
 ### GraphState
 
@@ -101,6 +106,7 @@ is invalid output (retry once, then the existing clarify fallback); with no dete
 | **`other_merchant_ids`** | `list[str]`, normalized, without the requester |
 | **`guardrails`** | `Annotated[list[GuardrailFinding], operator.add]` |
 | **`cited_sources`** | `list[Source]`, written by personality |
+| **`injection_removed`** | `int`, default 0; number of attack phrases removed by `input_guard`; read by personality to add the refusal notice. Holds no text |
 
 No clear-text personal value is ever written to state.
 

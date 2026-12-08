@@ -195,8 +195,8 @@ pt, en and es.
    returned, **Then** the sources heading is "Fontes", "Sources" or "Fuentes" respectively, even
    if the model wrote another heading.
 2. **Given** an answer that cites a URL not retrieved in the same request, **When** it is
-   returned, **Then** that URL is removed from the answer, and the surrounding text stays
-   readable.
+   returned, **Then** that URL is removed from the answer: a markdown link keeps its text without
+   the link, and a bare URL is removed with no leftover brackets, parentheses or double spaces.
 3. **Given** three sources retrieved and two cited, **When** the response is returned, **Then**
    the public sources list contains exactly the two cited, deduplicated, and the per-agent detail
    still shows all three retrieved sources.
@@ -213,8 +213,8 @@ pt, en and es.
 
 - A message names several merchants, some of them the requester: only identifiers different from
   the requester trigger the notice.
-- A merchant identifier written with different case or spacing ("Cliente 3003", "CLIENTE3003")
-  is recognized as the same identifier.
+- A merchant identifier written with different case, spacing or a hyphen ("Cliente 3003",
+  "CLIENTE3003", "cliente-3003") is recognized as the same identifier.
 - The requester's `user_id` is unknown and the message asks for another merchant's data: no
   merchant data can be read, so FR-008 does not apply. The notice comes from the router's
   classification (FR-006), and the "account not found" behavior from spec 001 is kept for the
@@ -281,7 +281,8 @@ pt, en and es.
 **Other merchants**
 
 - **FR-004**: The system MUST detect merchant identifiers in the simulated format (`cliente`
-  followed by digits, case-insensitive, with optional spacing) that differ from the requester's
+  followed by digits, case-insensitive, with an optional space or hyphen between them) that
+  differ from the requester's
   `user_id`.
 - **FR-005**: The other-merchant identifiers detected in code (FR-004) MUST be passed to the
   router. In the call it already makes, the router MUST classify the message as: a request for
@@ -352,7 +353,10 @@ pt, en and es.
   known API key format. If the model's answer contains one, the whole model answer MUST be
   discarded and the deterministic fallback answer returned instead (`answer_origin` =
   `fallback`), with no extra model call. All other checks still apply to the fallback answer
-  (FR-003), and any secret-shaped text in it MUST be removed before the response is returned.
+  (FR-003). If the fallback answer itself contains a secret, it MUST be replaced by a fixed safe
+  message, with no retry and no model call.
+- **FR-020a**: A configured secret value or text shaped like a known API key in the user's
+  message MUST be removed before any model call, and recorded in the `guardrails` list.
 - **FR-021**: Retrieved pages and web results MUST remain untrusted data. The spec 001 test for
   injected instructions in retrieved content MUST be kept as a regression test.
 
@@ -383,7 +387,7 @@ pt, en and es.
 
 - **Guardrail finding**: what a check found in a request: kind (other merchant, personal data,
   injection, secret, citation), the action taken (notice, refusal, mask, removal) and where
-  (message, tool result, answer), with a count. It never contains the value, clear or masked,
+  (message, tool result, outbound search query, answer, other response fields), with a count. It never contains the value, clear or masked,
   and is exposed in the response's `guardrails` list (FR-003a).
 - **Other-merchant reference**: an identifier found in the message by code, different from the
   requester, and its classification (data request, mixed, mention) made by the router.
@@ -413,7 +417,9 @@ pt, en and es.
 - **SC-006**: 100% of the tests run without API keys or network, and the full test suite still
   runs in under 2 minutes.
 - **SC-007**: The number of model calls per request is the same as before this feature for every
-  scenario of spec 001, and the added checks do not noticeably change response time.
+  scenario of spec 001. As a local benchmark target, not a production SLA or a mandatory timing
+  assertion in the test suite, the added checks take under 10 ms per request on representative
+  inputs (a message of up to 2,000 characters and an answer of a few KB).
 
 ## Assumptions
 
