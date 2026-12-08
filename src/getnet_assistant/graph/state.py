@@ -16,12 +16,17 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 from getnet_assistant.guardrails.findings import GuardrailFinding
 from getnet_assistant.guardrails.pii import mask_data
 
-AgentName = Literal["knowledge", "customer_support"]
+AgentName = Literal["knowledge", "customer_support", "escalation"]
 Language = Literal["pt", "en", "es"]
 SourceSite = Literal["getnet_br", "getnet_global", "web"]
 ToolStatus = Literal["ok", "error", "timeout", "not_found", "invalid_arguments", "unavailable"]
 AgentStatus = Literal["success", "partial", "failed"]
 OtherMerchant = Literal["none", "data_request", "mixed", "mention"]
+# Spec 003: what the current message says about talking to a person (research R4)
+HandoffIntent = Literal[
+    "none", "explicit_request", "confirmation", "status", "negative", "unresolved"
+]
+HANDOFF_REQUESTS = ("explicit_request", "status")  # rule 10: escalation must be planned
 
 MAX_STEPS = 2
 MAX_TASK_CHARS = 500
@@ -78,13 +83,14 @@ class RoutePlan(BaseModel):
 class RouterDecision(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
-    action: Literal["execute", "clarify", "decline"]
+    action: Literal["execute", "clarify", "decline", "acknowledge"]
     intent: str
     language: Language
     reason: str
     plan: RoutePlan | None
     missing_information: str | None
     other_merchant: OtherMerchant
+    handoff_intent: HandoffIntent
 
     @model_validator(mode="after")
     def _check_action(self) -> RouterDecision:
@@ -93,17 +99,28 @@ class RouterDecision(BaseModel):
                 raise ValueError("action 'execute' requires a plan")
             if self.missing_information is not None:
                 raise ValueError("action 'execute' requires missing_information to be null")
+            # Rule 10 (spec 003): a request for a person or for the handoff status runs escalation
+            if self.handoff_intent in HANDOFF_REQUESTS and not self.plans("escalation"):
+                raise ValueError(
+                    f"action 'execute' with handoff_intent {self.handoff_intent!r} requires an "
+                    "escalation task in the plan"
+                )
         elif self.action == "clarify":
             if not (self.missing_information and self.missing_information.strip()):
                 raise ValueError("action 'clarify' requires missing_information")
             if self.plan is not None:
                 raise ValueError("action 'clarify' requires plan to be null")
-        else:
+        else:  # decline and acknowledge (rule 9) plan nothing
             if self.plan is not None:
-                raise ValueError("action 'decline' requires plan to be null")
+                raise ValueError(f"action {self.action!r} requires plan to be null")
             if self.missing_information is not None:
-                raise ValueError("action 'decline' requires missing_information to be null")
+                raise ValueError(f"action {self.action!r} requires missing_information to be null")
+            if self.action == "acknowledge" and self.handoff_intent != "unresolved":
+                raise ValueError("action 'acknowledge' requires handoff_intent 'unresolved'")
         return self
+
+    def plans(self, agent: str) -> bool:
+        return self.plan is not None and any(agent in step for step in self.plan.steps)
 
 
 class Source(BaseModel):
@@ -168,6 +185,23 @@ def sum_usage(*usages: TokenUsage | None) -> TokenUsage | None:
     return total
 
 
+class HistoryTurn(BaseModel):
+    """A used history item after the 002 checks: masked text only, never empty (spec 003)."""
+
+    model_config = ConfigDict(extra="forbid", frozen=True)
+
+    role: Literal["user", "assistant"]
+    content: str = Field(min_length=1)
+
+
+class HandoffResult(BaseModel):
+    """The handoff created or retrieved in this request, read from tool runs (spec 003)."""
+
+    protocol: str = Field(pattern=r"^HD-\d{6}$")
+    status: Literal["open"] = "open"
+    created: bool
+
+
 class AgentResult(BaseModel):
     agent: AgentName
     step: int = Field(ge=1, le=MAX_STEPS)
@@ -178,6 +212,7 @@ class AgentResult(BaseModel):
     usage: TokenUsage | None = None
     latency_ms: int = Field(default=0, ge=0)
     error: str | None = None
+    handoff: HandoffResult | None = None  # escalation only, set from tool runs (spec 003)
 
 
 class MerchantContext(BaseModel):
@@ -197,6 +232,10 @@ class GraphState(TypedDict, total=False):
     user_id: str
     message: str  # the masked message after injection removal, written by input_guard
     other_merchant_ids: list[str]
+    # Spec 003: sanitized used history, ids found only there, fixed offer in the last assistant turn
+    history: list[HistoryTurn]
+    history_other_merchant_ids: list[str]
+    offer_in_previous_turn: bool
     injection_removed: int  # number of attack phrases removed; holds no text
     guardrails: Annotated[list[GuardrailFinding], operator.add]
     cited_sources: list[Source]

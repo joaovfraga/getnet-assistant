@@ -34,6 +34,7 @@ THREE_STEPS = {
         "tasks": [{"agent": "knowledge", "task": "t", "required": True}],
     },
     "missing_information": None,
+    "handoff_intent": "none",
 }
 TASK_OUTSIDE_STEPS = {
     "action": "execute",
@@ -48,6 +49,7 @@ TASK_OUTSIDE_STEPS = {
         ],
     },
     "missing_information": None,
+    "handoff_intent": "none",
 }
 
 

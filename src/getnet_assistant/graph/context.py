@@ -2,6 +2,9 @@
 
 Spec 002: the raw message and the request's clear-text sensitive values live here, not in graph
 state, so snapshots and future traces never hold them (FR-012c).
+
+Spec 003: the used history items (the last 6) live here too, read only by `input_guard`, and the
+process-wide handoff store is passed through it to the escalation tools.
 """
 
 from __future__ import annotations
@@ -11,9 +14,11 @@ from dataclasses import dataclass, field
 from datetime import datetime
 from typing import TYPE_CHECKING, Any
 
+from getnet_assistant.backend.handoffs import HandoffStore, InMemoryHandoffStore
 from getnet_assistant.guardrails.pii import SensitiveValues
 
 if TYPE_CHECKING:
+    from getnet_assistant.api.models import HistoryItem
     from getnet_assistant.backend.repository import MerchantRepository
     from getnet_assistant.config import Settings
     from getnet_assistant.rag.retriever import Retriever
@@ -32,3 +37,5 @@ class RunContext:
     user_id: str
     raw_message: str = ""  # the request body message; read only by input_guard
     sensitive: SensitiveValues = field(default_factory=SensitiveValues)
+    raw_history: tuple[HistoryItem, ...] = ()  # only the last 6 items; read only by input_guard
+    handoffs: HandoffStore = field(default_factory=InMemoryHandoffStore)

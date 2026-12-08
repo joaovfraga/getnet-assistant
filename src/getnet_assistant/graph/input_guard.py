@@ -52,6 +52,7 @@ async def input_guard_node(state: GraphState, runtime) -> dict:
             plan=None,
             missing_information=None,
             other_merchant="none",
+            handoff_intent="none",
         )
     return update
 

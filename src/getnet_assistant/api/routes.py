@@ -66,6 +66,7 @@ async def chat(body: ChatRequest, request: Request) -> JSONResponse:
         user_id=body.user_id,
         raw_message=body.message,
         sensitive=SensitiveValues(),
+        handoffs=deps.handoffs,
     )
     # The raw message stays in the run context; input_guard writes the checked one to state.
     initial: dict[str, Any] = {
@@ -80,6 +81,9 @@ async def chat(body: ChatRequest, request: Request) -> JSONResponse:
         "router_usage": None,
         "personality_usage": None,
         "other_merchant_ids": [],
+        "history": [],
+        "history_other_merchant_ids": [],
+        "offer_in_previous_turn": False,
         "injection_removed": 0,
         "guardrails": [],
         "cited_sources": [],

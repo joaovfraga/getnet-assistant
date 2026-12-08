@@ -79,9 +79,13 @@ def settings(monkeypatch) -> Settings:
 
 class Harness:
     """One `ScriptedChatModel` per node, fake services, the real JSON repository on the
-    frozen clock, and a counter of `advance` runs (the step index each run saw)."""
+    frozen clock, and a counter of `advance` runs (the step index each run saw).
+
+    Spec 003: an `escalation` model and one fresh `InMemoryHandoffStore` per harness, shared by
+    every app the harness builds (`harness.handoffs`)."""
 
     def __init__(self, settings, clock):
+        from getnet_assistant.backend.handoffs import InMemoryHandoffStore
         from getnet_assistant.backend.json_repository import JsonMerchantRepository
         from getnet_assistant.graph.dispatch import advance_node
         from tests.fakes.fake_retriever import FakeRetriever
@@ -92,8 +96,9 @@ class Harness:
         self.clock = clock
         self.models = {
             name: ScriptedChatModel(name_=name)
-            for name in ("router", "knowledge", "customer_support", "personality")
+            for name in ("router", "knowledge", "customer_support", "escalation", "personality")
         }
+        self.handoffs = InMemoryHandoffStore()
         self.retriever = FakeRetriever()
         self.web_search = FakeWebSearch(clock=clock)
         self.repository = JsonMerchantRepository(settings.MOCK_DATA_PATH, clock())
@@ -123,7 +128,7 @@ class Harness:
             graph=build_graph(advance=self._advance),
             qdrant=self.qdrant,
         )
-        return create_app(deps)
+        return create_app(deps, handoffs=self.handoffs)
 
     def client(self):
         import httpx
@@ -131,9 +136,12 @@ class Harness:
         transport = httpx.ASGITransport(app=self.app(), raise_app_exceptions=False)
         return httpx.AsyncClient(transport=transport, base_url="http://testserver", timeout=30)
 
-    async def ask(self, message: str, user_id: str = "cliente1988"):
+    async def ask(self, message: str, user_id: str = "cliente1988", history=None):
+        body: dict = {"message": message, "user_id": user_id}
+        if history is not None:  # absent unless given, so 001/002 requests stay unchanged
+            body["history"] = history
         async with self.client() as client:
-            return await client.post("/v1/chat", json={"message": message, "user_id": user_id})
+            return await client.post("/v1/chat", json=body)
 
 
 @pytest.fixture

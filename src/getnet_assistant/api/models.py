@@ -12,6 +12,7 @@ from getnet_assistant.graph.state import (
     AgentResult,
     AgentStatus,
     AgentTask,
+    HandoffIntent,
     Language,
     RouterDecision,
     Source,
@@ -23,7 +24,7 @@ from getnet_assistant.guardrails.findings import GuardrailFinding, finding, merg
 from getnet_assistant.guardrails.injection import remove_secrets
 from getnet_assistant.guardrails.pii import SensitiveValues, mask_answer, mask_data_counted
 
-_AGENT_ORDER = {"customer_support": 0, "knowledge": 1}
+_AGENT_ORDER = {"customer_support": 0, "knowledge": 1, "escalation": 2}
 
 
 class ChatRequest(BaseModel):
@@ -42,13 +43,14 @@ class ChatRequest(BaseModel):
 
 
 class DecisionView(BaseModel):
-    action: Literal["execute", "clarify", "decline"]
+    action: Literal["execute", "clarify", "decline", "acknowledge"]
     intent: str
     reason: str
     steps: list[list[AgentName]]
     tasks: list[AgentTask]
     missing_information: str | None
     other_merchant: Literal["none", "data_request", "mixed", "mention"]
+    handoff_intent: HandoffIntent
 
 
 class AgentReport(BaseModel):
@@ -105,6 +107,7 @@ def decision_view(decision: RouterDecision) -> DecisionView:
         tasks=list(plan.tasks) if plan else [],
         missing_information=decision.missing_information,
         other_merchant=decision.other_merchant,
+        handoff_intent=decision.handoff_intent,
     )
 
 

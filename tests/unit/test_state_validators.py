@@ -24,6 +24,7 @@ def _decision(**overrides):
         "plan": {"steps": [["knowledge"]], "tasks": [_task("knowledge")]},
         "missing_information": None,
         "other_merchant": "none",
+        "handoff_intent": "none",
     }
     base.update(overrides)
     return base
@@ -104,10 +105,16 @@ def test_valid_clarify():
 
 
 def test_unknown_agent_and_language_rejected():
+    # Spec 003 (research R10): `escalation` is now a valid agent; an unknown name still fails
     with pytest.raises(ValidationError):
         RouterDecision.model_validate(_decision(language="fr"))
     with pytest.raises(ValidationError):
-        RoutePlan.model_validate({"steps": [["escalation"]], "tasks": [_task("escalation")]})
+        RoutePlan.model_validate({"steps": [["billing"]], "tasks": [_task("billing")]})
+
+
+def test_escalation_is_a_valid_agent():
+    plan = RoutePlan.model_validate({"steps": [["escalation"]], "tasks": [_task("escalation")]})
+    assert plan.task_for("escalation").agent == "escalation"
 
 
 def test_router_schema_has_no_defaults():
@@ -120,6 +127,7 @@ def test_router_schema_has_no_defaults():
         "plan",
         "missing_information",
         "other_merchant",
+        "handoff_intent",
     }
 
 
@@ -208,3 +216,73 @@ def test_mask_pii_validates_before_masking():
     # Spec 002 (FR-011, US2 AS5): a number that fails its check digits is not masked
     assert mask_pii("CPF 123.456.789-00") == "CPF 123.456.789-00"
     assert mask_pii("CPF 123.456.789-09") == "CPF ***.***.***-09"
+
+
+# --- Spec 003: handoff_intent and acknowledge (research R4, rules 9 and 10) ---------------------
+
+
+def _acknowledge(**overrides):
+    return _decision(action="acknowledge", plan=None, handoff_intent="unresolved", **overrides)
+
+
+def test_missing_handoff_intent_rejected():
+    data = _decision()
+    del data["handoff_intent"]
+    with pytest.raises(ValidationError, match="handoff_intent"):
+        RouterDecision.model_validate(data)
+
+
+def test_unknown_handoff_intent_rejected():
+    with pytest.raises(ValidationError):
+        RouterDecision.model_validate(_decision(handoff_intent="maybe"))
+
+
+def test_valid_acknowledge():
+    d = RouterDecision.model_validate(_acknowledge())
+    assert d.action == "acknowledge" and d.plan is None and d.missing_information is None
+
+
+def test_acknowledge_with_plan_rejected():
+    data = _acknowledge()
+    data["plan"] = _decision()["plan"]
+    with pytest.raises(ValidationError, match="action 'acknowledge' requires plan to be null"):
+        RouterDecision.model_validate(data)
+
+
+def test_acknowledge_with_missing_information_rejected():
+    with pytest.raises(ValidationError, match="acknowledge"):
+        RouterDecision.model_validate(_acknowledge(missing_information="what"))
+
+
+@pytest.mark.parametrize(
+    "intent", ["none", "explicit_request", "confirmation", "status", "negative"]
+)
+def test_acknowledge_needs_unresolved_intent(intent):
+    data = _acknowledge()
+    data["handoff_intent"] = intent
+    with pytest.raises(ValidationError, match="handoff_intent 'unresolved'"):
+        RouterDecision.model_validate(data)
+
+
+@pytest.mark.parametrize("intent", ["explicit_request", "status"])
+def test_execute_handoff_request_without_escalation_rejected(intent):
+    with pytest.raises(ValidationError, match="escalation"):
+        RouterDecision.model_validate(_decision(handoff_intent=intent))
+
+
+@pytest.mark.parametrize("intent", ["explicit_request", "status"])
+def test_execute_handoff_request_with_escalation_accepted(intent):
+    plan = {
+        "steps": [["customer_support", "escalation"]],
+        "tasks": [_task("customer_support"), _task("escalation", required=False)],
+    }
+    d = RouterDecision.model_validate(_decision(plan=plan, handoff_intent=intent))
+    assert d.plan is not None and d.plan.task_for("escalation").agent == "escalation"
+
+
+@pytest.mark.parametrize("intent", ["explicit_request", "status"])
+def test_clarify_with_handoff_intent_is_not_rule_10(intent):
+    """Rule 10 only binds `execute`; a clarify keeps its 001 shape."""
+    RouterDecision.model_validate(
+        _decision(action="clarify", plan=None, missing_information="x", handoff_intent=intent)
+    )

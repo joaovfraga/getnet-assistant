@@ -10,9 +10,13 @@ from typing import Literal, get_args
 
 from pydantic import BaseModel, ConfigDict, Field
 
-FindingKind = Literal["other_merchant", "personal_data", "injection", "secret", "citation"]
-FindingAction = Literal["notice", "refusal", "mask", "removal"]
-FindingWhere = Literal["message", "tool_result", "search_query", "answer", "response"]
+FindingKind = Literal[
+    "other_merchant", "personal_data", "injection", "secret", "citation", "protocol"
+]
+FindingAction = Literal["notice", "refusal", "mask", "removal", "detection"]
+FindingWhere = Literal[
+    "message", "history", "tool_result", "search_query", "handoff_summary", "answer", "response"
+]
 
 _KIND_ORDER = {k: i for i, k in enumerate(get_args(FindingKind))}
 _ACTION_ORDER = {a: i for i, a in enumerate(get_args(FindingAction))}

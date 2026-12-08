@@ -14,6 +14,7 @@ from fastapi import FastAPI, Request
 from getnet_assistant import __version__
 from getnet_assistant.api.errors import REQUEST_ID_HEADER, register_error_handlers
 from getnet_assistant.api.routes import router
+from getnet_assistant.backend.handoffs import HandoffStore, InMemoryHandoffStore
 from getnet_assistant.backend.json_repository import JsonMerchantRepository
 from getnet_assistant.backend.repository import MerchantRepository
 from getnet_assistant.clock import SAO_PAULO
@@ -22,7 +23,7 @@ from getnet_assistant.config import Settings, get_settings
 from getnet_assistant.graph.builder import compiled_graph
 from getnet_assistant.tools.web import TavilyWebSearch
 
-NODES = ("router", "knowledge", "customer_support", "personality")
+NODES = ("router", "knowledge", "customer_support", "escalation", "personality")
 
 
 @dataclass
@@ -35,6 +36,7 @@ class AppDeps:
     clock: Callable[[], datetime]
     graph: Any
     qdrant: Any = None  # QdrantClient (or None when readiness cannot be checked)
+    handoffs: HandoffStore | None = None  # one store per app (process), set by create_app
 
 
 class HourlyRepository:
@@ -102,13 +104,18 @@ def default_deps(settings: Settings) -> AppDeps:
     )
 
 
-def create_app(deps: AppDeps | None = None) -> FastAPI:
+def create_app(deps: AppDeps | None = None, *, handoffs: HandoffStore | None = None) -> FastAPI:
+    # Spec 003 (research R5): one handoff store for the life of the app, i.e. one per process in
+    # production. It is not inside the hourly repository, which is rebuilt every hour.
+    store: HandoffStore = handoffs if handoffs is not None else InMemoryHandoffStore()
+
     @asynccontextmanager
     async def lifespan(app: FastAPI):
         if deps is None:
             app.state.deps = default_deps(get_settings())
         else:
             app.state.deps = deps
+        app.state.deps.handoffs = store
         yield
 
     app = FastAPI(
@@ -121,6 +128,7 @@ def create_app(deps: AppDeps | None = None) -> FastAPI:
         lifespan=lifespan,
     )
     if deps is not None:
+        deps.handoffs = store
         app.state.deps = deps
 
     @app.middleware("http")

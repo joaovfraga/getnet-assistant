@@ -86,6 +86,7 @@ def fallback_decision(
         plan=None,
         missing_information="what the user needs help with",
         other_merchant="mention" if other_ids else "none",
+        handoff_intent="none",
     )
 
 
@@ -116,6 +117,7 @@ def apply_context_rules(
                 plan=None,
                 missing_information=None,
                 other_merchant="data_request",
+                handoff_intent=decision.handoff_intent,
             ),
             None,
         )

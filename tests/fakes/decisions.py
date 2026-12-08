@@ -2,14 +2,7 @@
 
 from __future__ import annotations
 
-from getnet_assistant.graph.state import AgentTask, RoutePlan
-from getnet_assistant.graph.state import RouterDecision as _RouterDecision
-
-
-def RouterDecision(**fields):
-    if "handoff_intent" not in _RouterDecision.model_fields:
-        fields.pop("handoff_intent", None)
-    return _RouterDecision(**fields)
+from getnet_assistant.graph.state import AgentTask, RoutePlan, RouterDecision
 
 
 def execute(
