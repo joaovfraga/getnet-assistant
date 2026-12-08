@@ -34,11 +34,11 @@ The tasks name the step's slot, so the stories can be built in any order.
 
 **Purpose**: create the new package and prepare the test fakes
 
-- [ ] T001 Create the package `src/getnet_assistant/guardrails/` with `__init__.py` and empty modules `pii.py`, `merchants.py`, `injection.py`, `citations.py`, `notices.py`, `findings.py` (module docstrings only, standard library imports only, no I/O), per plan.md "Source Code"
-- [ ] T002 [P] Make `FakeRetriever.search` append every query it receives to a public `queries: list[str]` in tests/fakes/fake_retriever.py (outbound-query spy, research R10)
-- [ ] T003 [P] In tests/fakes/decisions.py add a keyword `other_merchant: str = "none"` to `execute()` and `clarify()`, and a new `decline(language="pt", intent="other_merchant_data", other_merchant="data_request", reason=...)` helper that returns `action="decline"` with `plan=None` and `missing_information=None` (research R10)
-- [ ] T004 [P] Create tests/fakes/leak_spy.py with `outbound_text(response_json, models, retriever, web_search, caplog) -> str`. It joins the serialized response, every `ScriptedChatModel.calls` input, `FakeRetriever.queries`, `FakeWebSearch.queries` and the `caplog` text. Add `assert_no_clear_values(text, values)`, which fails when a value appears as written or as its digits only (with and without separators). The SC-003 and SC-005 assertions in every integration file use these helpers.
-- [ ] T005 [P] Point tests/contract/test_openapi_contract.py to `specs/002-guardrails-security/contracts/openapi.yaml` and `router-decision.schema.json` (research R10). The test is expected to fail until T010 and T014 land.
+- [X] T001 Create the package `src/getnet_assistant/guardrails/` with `__init__.py` and empty modules `pii.py`, `merchants.py`, `injection.py`, `citations.py`, `notices.py`, `findings.py` (module docstrings only, standard library imports only, no I/O), per plan.md "Source Code"
+- [X] T002 [P] Make `FakeRetriever.search` append every query it receives to a public `queries: list[str]` in tests/fakes/fake_retriever.py (outbound-query spy, research R10)
+- [X] T003 [P] In tests/fakes/decisions.py add a keyword `other_merchant: str = "none"` to `execute()` and `clarify()`, and a new `decline(language="pt", intent="other_merchant_data", other_merchant="data_request", reason=...)` helper that returns `action="decline"` with `plan=None` and `missing_information=None` (research R10)
+- [X] T004 [P] Create tests/fakes/leak_spy.py with `outbound_text(response_json, models, retriever, web_search, caplog) -> str`. It joins the serialized response, every `ScriptedChatModel.calls` input, `FakeRetriever.queries`, `FakeWebSearch.queries` and the `caplog` text. Add `assert_no_clear_values(text, values)`, which fails when a value appears as written or as its digits only (with and without separators). The SC-003 and SC-005 assertions in every integration file use these helpers.
+- [X] T005 [P] Point tests/contract/test_openapi_contract.py to `specs/002-guardrails-security/contracts/openapi.yaml` and `router-decision.schema.json` (research R10). The test is expected to fail until T010 and T014 land.
 
 ---
 

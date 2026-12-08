@@ -1,4 +1,4 @@
-"""The served API and the router schema match the design contracts in specs/001."""
+"""The served API and the router schema match the current design contracts (specs/002)."""
 
 import json
 
@@ -8,7 +8,7 @@ import yaml
 from getnet_assistant.graph.state import RouterDecision
 from tests.conftest import ROOT
 
-CONTRACTS = ROOT / "specs" / "001-core-orchestration" / "contracts"
+CONTRACTS = ROOT / "specs" / "002-guardrails-security" / "contracts"
 
 
 @pytest.fixture(scope="module")

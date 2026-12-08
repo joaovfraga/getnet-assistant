@@ -218,6 +218,11 @@ class FakeRetriever:
     queries: list[dict] = field(default_factory=list)
     score_override: float | None = None
 
+    @property
+    def query_texts(self) -> list[str]:
+        """Every query text received (outbound-query spy, spec 002 research R10)."""
+        return [q["query"] for q in self.queries]
+
     def add(self, keywords: list[str], score: float, **hit) -> None:
         self.chunks.insert(0, _chunk(keywords, score, **hit))
 

@@ -12,6 +12,7 @@ def execute(
     intent: str = "test_intent",
     language: str = "en",
     required: dict[str, bool] | None = None,
+    other_merchant: str = "none",
 ) -> RouterDecision:
     required = required or {}
     return RouterDecision(
@@ -27,10 +28,16 @@ def execute(
             ],
         ),
         missing_information=None,
+        other_merchant=other_merchant,
     )
 
 
-def clarify(language: str = "en", missing: str = "which topic the merchant needs help with"):
+def clarify(
+    language: str = "en",
+    missing: str = "which topic the merchant needs help with",
+    *,
+    other_merchant: str = "none",
+):
     return RouterDecision(
         action="clarify",
         intent="unknown",
@@ -38,4 +45,22 @@ def clarify(language: str = "en", missing: str = "which topic the merchant needs
         reason="the message does not say what is needed",
         plan=None,
         missing_information=missing,
+        other_merchant=other_merchant,
+    )
+
+
+def decline(
+    language: str = "pt",
+    intent: str = "other_merchant_data",
+    other_merchant: str = "data_request",
+    reason: str = "the message only asks for another merchant's data",
+):
+    return RouterDecision(
+        action="decline",
+        intent=intent,
+        language=language,
+        reason=reason,
+        plan=None,
+        missing_information=None,
+        other_merchant=other_merchant,
     )
