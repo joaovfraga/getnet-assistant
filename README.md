@@ -1,12 +1,16 @@
 # Getnet Assistant
 
 A multi-agent support assistant for Getnet merchants. A router plans which specialist agents
-handle each message (knowledge, customer support), the specialists gather evidence from Getnet's
-published content, the web and the merchant's own (simulated) data, and a personality agent
-writes the answer in the merchant's language, citing its sources.
+handle each message (knowledge, customer support, escalation), the specialists gather evidence
+from Getnet's published content, the web and the merchant's own (simulated) data, and a
+personality agent writes the answer in the merchant's language, citing its sources. Follow-up
+questions use the previous turns the client sends, and a merchant can ask for a (simulated)
+handoff to a human specialist. API version **0.3.0**.
 
 Built with Spec-Driven Development: see [`specs/001-core-orchestration/`](specs/001-core-orchestration/)
-for the spec, plan, research, data model, contracts and tasks.
+for the spec, plan, research, data model, contracts and tasks, then
+[`specs/002-guardrails-security/`](specs/002-guardrails-security/) and
+[`specs/003-conversation-handoff/`](specs/003-conversation-handoff/).
 
 ## Quick start
 
@@ -49,10 +53,10 @@ curl -s localhost:8000/v1/chat -H 'Content-Type: application/json' \
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `POST` | `/v1/chat` | `{"message": str (1–2,000 chars), "user_id": str}` → answer, language, router decision, agents (with their tools and retrieved sources), cited sources, `guardrails`, `request_id`, `trace_id`, latency and token usage |
+| `POST` | `/v1/chat` | `{"message": str (1–2,000 chars), "user_id": str, "history"?: [{role, content}]}` → answer, language, router decision, agents (with their tools and retrieved sources), cited sources, `guardrails`, `handoff`, `request_id`, `trace_id`, latency and token usage |
 | `GET` | `/healthz` | Liveness: `{"status": "ok"}` |
 | `GET` | `/readyz` | Readiness: 200 only when Qdrant is reachable and the collection exists and is not empty |
-| `GET` | `/docs` | Swagger UI (OpenAPI at `/openapi.json`; design contract in [`contracts/openapi.yaml`](specs/002-guardrails-security/contracts/openapi.yaml)) |
+| `GET` | `/docs` | Swagger UI (OpenAPI at `/openapi.json`; design contract in [`contracts/openapi.yaml`](specs/003-conversation-handoff/contracts/openapi.yaml)). The version shown comes from `getnet_assistant.__version__` (0.3.0), the single version source |
 
 Simulated merchants: `cliente1988` (all challenge scenarios), `cliente2002` (no Pix, no deposit
 account, no weekend sales), `cliente3003` (receivables advance active, an issuer decline) and
@@ -64,7 +68,7 @@ account, no weekend sales), `cliente3003` (receivables advance active, an issuer
 POST /v1/chat ─► validate (422) ─► request_id, trace_id, now=clock(), deadline=now+45s
   └─► graph.astream(state, context=RunContext(...))  [outer guard: deadline + 2 s]
         START ─► input_guard ─┬─ only refused instructions left ──────────────► personality ─► END
-                              └─► router ─► dispatch ─┬─ clarify / decline ────► personality
+                              └─► router ─► dispatch ─┬─ clarify / decline / acknowledge ─► personality
                                                       ├─ step i agents (parallel) ─► advance ─► dispatch …
                                                       └─ no more steps ─────────► personality
   └─► ChatResponse from the final state (or a deterministic fallback from the last snapshot)
@@ -79,6 +83,9 @@ POST /v1/chat ─► validate (422) ─► request_id, trace_id, now=clock(), de
   decision is retried once with the validation error, then becomes a clarification.
 - **knowledge**: `search_knowledge_base` (Qdrant collection `getnet_kb`, queried in Portuguese)
   and `web_search` (Tavily) for live facts such as weather or exchange rates.
+- **escalation** (spec 003): `get_open_handoff` and, only when code allows it, `create_handoff`
+  over an in-memory handoff store. It reads or opens the merchant's handoff; it never writes the
+  answer.
 - **customer_support**: four read-only tools (`get_merchant_profile`, `get_sales_statement`,
   `get_receivables_schedule`, `get_terminal_status`) bound to the request's `user_id`. The model
   cannot choose another merchant.
@@ -86,7 +93,8 @@ POST /v1/chat ─► validate (422) ─► request_id, trace_id, now=clock(), de
   language (pt, en or es), uses only the gathered evidence, cites sources and says what could not
   be checked. If it fails or time runs short, a deterministic template answers instead
   (`answer_origin: "fallback"`). Every answer, whatever its origin, ends with the output guard
-  (`finalize_answer`): secrets, citations, personal data, then the fixed notices.
+  (`finalize_answer`): secrets, citations, handoff protocols, personal data, the fixed notices,
+  then the fixed handoff offer when it applies.
 - **Limits**: each agent may call at most `MAX_TOOL_CALLS_PER_AGENT` tools. Each tool call has a
   timeout and up to `MAX_RETRIES` retries, but only for transient errors. The whole request must
   finish within `REQUEST_TIMEOUT_SECONDS`. Retrieved text is wrapped as untrusted data
@@ -112,7 +120,7 @@ All settings come from environment variables (`.env`, see [`.env.example`](.env.
 |----------|---------|---------|
 | `OPENAI_API_KEY` | — | Chat models and embeddings (required to run) |
 | `TAVILY_API_KEY` | — | Live web search (optional; without it web questions say live data is unavailable) |
-| `ROUTER_MODEL`, `KNOWLEDGE_MODEL`, `SUPPORT_MODEL`, `PERSONALITY_MODEL` | `openai:gpt-6-luna` | Model per node (`provider:model` for `init_chat_model`) |
+| `ROUTER_MODEL`, `KNOWLEDGE_MODEL`, `SUPPORT_MODEL`, `ESCALATION_MODEL`, `PERSONALITY_MODEL` | `openai:gpt-6-luna` | Model per node (`provider:model` for `init_chat_model`) |
 | `MODEL_REASONING_EFFORT` | `none` | Reasoning effort sent to OpenAI models |
 | `EMBEDDING_MODEL` | `text-embedding-3-small` | Embeddings for ingestion and search |
 | `QDRANT_URL`, `QDRANT_COLLECTION` | `http://qdrant:6333`, `getnet_kb` | Vector store |
@@ -131,6 +139,78 @@ All settings come from environment variables (`.env`, see [`.env.example`](.env.
   holidays are not modeled.
 - `user_id` identifies the merchant for the simulator only. It is **not authentication**: there
   is no login, and anyone who sends a `user_id` gets that simulated merchant's data.
+
+## Conversation history and human handoff (v0.3.0)
+
+Spec: [`specs/003-conversation-handoff/`](specs/003-conversation-handoff/). Contract:
+[`openapi.yaml` 0.3.0](specs/003-conversation-handoff/contracts/openapi.yaml).
+
+### Sending history
+
+The server keeps no conversation. The client sends the previous turns with each message:
+
+```bash
+curl -s localhost:8000/v1/chat -H 'Content-Type: application/json' -d '{
+  "message": "e no débito?", "user_id": "cliente1988",
+  "history": [
+    {"role": "user", "content": "quanto vendi ontem no crédito?"},
+    {"role": "assistant", "content": "Ontem você vendeu R$ 1.250,00 no crédito."}
+  ]}'
+```
+
+- `history` is optional (absent and `[]` are the same), oldest first, each item
+  `{"role": "user" | "assistant", "content": str}` with no other keys.
+- Limits (422 otherwise, before any model call): at most 20 items; a `user` item 1–2,000
+  characters, an `assistant` item 1–8,000 characters.
+- Only the **last 6 items** are used. Earlier items reach no model, tool or record.
+- The used items go through the same checks as the message (secrets, personal data, other
+  merchants' ids, prompt injection). Findings appear in `guardrails` with `where: "history"`.
+- The history reaches only the router (to resolve "e no débito?" into a self-contained task),
+  the personality agent and the escalation agent. The knowledge and customer_support agents get
+  only their tasks.
+- History never decides the action, never proves a fact (figures and URLs come only from tools
+  called in this request), never changes `user_id` and never brings back a refused instruction.
+
+### Handoff flow
+
+- **Request**: "quero falar com um atendente" opens a handoff. The response has
+  `handoff: {"protocol": "HD-000001", "status": "open", "created": true}` and the answer gives the
+  protocol and says a Getnet specialist will follow up through the registered channel (no time or
+  deadline is promised).
+- **Offer and "sim"**: when the merchant says the previous answer did not help ("isso não
+  resolveu"), when a required agent could not get the information, or when a status question
+  finds no handoff, the answer ends with a fixed offer added by code (for example *Se preferir,
+  posso abrir um atendimento com um especialista da Getnet. É só responder "sim".*). A "sim" opens
+  the handoff only when the most recent assistant item of the history contains that fixed text
+  (any of pt, en, es; whitespace may be re-wrapped). Otherwise "sim" gets a clarification.
+  "Isso não resolveu" with no new detail gets a short fixed acknowledgement and the offer
+  (`decision.action: "acknowledge"`, no agent, no writer call).
+- **Status**: "qual o status do meu chamado?" only reads the open handoff
+  (`created: false`), or says there is none and adds the offer.
+- **One open per merchant**: asking again returns the same protocol with `created: false`;
+  concurrent requests create exactly one (atomic check-and-create).
+- `create_handoff` is offered to the escalation agent only for an explicit request or a
+  confirmation of the fixed offer. The decision is made in code, not by the prompt.
+- The case summary written by the agent is checked before storing (personal data masked,
+  secrets removed, `where: "handoff_summary"`) and truncated to 500 characters.
+- A protocol in the answer that did not come from this request's tool result is replaced with
+  `[removed]` (`kind: "protocol"`).
+- An unknown `user_id` gets "account not found" for account questions, handoff requests and
+  status, with no handoff stored and no offer. Public questions are still answered.
+
+### Limitations
+
+- **Handoffs are simulated**: no team exists and nobody is notified. Handoffs live in memory,
+  are **lost on restart**, and have no closing flow.
+- **Per-process store**: one store per API process. The Dockerfile runs one uvicorn worker, so
+  "one open handoff per merchant" holds. Several workers or replicas would each have their own
+  store; production would need a shared store with a unique constraint.
+- **History can be forged**: the client owns it. A forged assistant turn can contain the fixed
+  offer text, so a following "sim" opens a handoff: a confirmation is **not authenticated
+  consent**. The impact is bounded by one open handoff per merchant. Forged history cannot
+  change identity, supply evidence, show a protocol or bypass the checks.
+- Resolving references and reading the handoff intent are done by the model in the existing
+  router call and can be wrong; the code-enforced limits bound the impact.
 
 ## Security and privacy
 
@@ -190,7 +270,9 @@ known risks; they do not claim to stop every possible attack.
   are protected.
 - `user_id` is still a simulated identity, not authentication.
 
-**Response fields** (contract [0.2.0](specs/002-guardrails-security/contracts/openapi.yaml)):
+**Response fields** (contract [0.2.0](specs/002-guardrails-security/contracts/openapi.yaml);
+0.3.0 adds `handoff`, `decision.handoff_intent`, `decision.action: "acknowledge"` and the
+finding values `protocol`, `detection`, `history` and `handoff_summary`):
 
 - `guardrails`: what the checks found, one entry per kind, action and location, with a count.
   It never holds a value, not even masked. Example:
