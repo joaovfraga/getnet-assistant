@@ -26,6 +26,9 @@ playground/dist/
 # Collected Getnet content: cached locally, never committed
 data/cache/
 
+# Evaluator raw responses (hold answer text): never committed
+evals/runs/
+
 # OS
 .DS_Store
 

@@ -34,6 +34,10 @@ class Settings(BaseSettings):
     REQUEST_TIMEOUT_SECONDS: float = Field(default=45, gt=0)
     MAX_RETRIES: int = Field(default=2, ge=0)
     PERSONALITY_RESERVE_SECONDS: float = Field(default=8, ge=0)
+    # Spec 004 (research R13): startup warm-up limit, and the knowledge-base search cap per task
+    # (FR-043 sets 3 as the maximum, so configuration can only lower it).
+    WARMUP_TIMEOUT_SECONDS: float = Field(default=5, gt=0)
+    KB_MAX_SEARCHES_PER_TASK: int = Field(default=3, ge=1, le=3)
 
     INGEST_DELAY_SECONDS: float = Field(default=1.0, ge=0)
     INGEST_CACHE_TTL_HOURS: float = Field(default=24, ge=0)

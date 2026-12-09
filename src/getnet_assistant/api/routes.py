@@ -25,6 +25,7 @@ from getnet_assistant.api.models import (
     ChatRequest,
     ChatResponse,
     ErrorResponse,
+    StageTimings,
     build_chat_response,
 )
 from getnet_assistant.graph.context import RunContext
@@ -132,6 +133,7 @@ async def chat(body: ChatRequest, request: Request) -> JSONResponse:
             latency_ms,
             sensitive=context.sensitive,
             settings=settings,
+            timings=StageTimings(router_ms=None, personality_ms=None),
         )
     except ValueError:
         if isinstance(failure, TimeoutError):

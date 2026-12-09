@@ -118,6 +118,13 @@ class HandoffView(BaseModel):
     created: bool
 
 
+class StageTimings(BaseModel):
+    """Spec 004 (research R4): router and personality stage durations; null when not run."""
+
+    router_ms: int | None = Field(ge=0)
+    personality_ms: int | None = Field(ge=0)
+
+
 class ChatResponse(BaseModel):
     request_id: str
     trace_id: str = Field(pattern=r"^[0-9a-f]{32}$")
@@ -137,6 +144,7 @@ class ChatResponse(BaseModel):
         )
     )
     latency_ms: int = Field(ge=0)
+    timings: StageTimings
     usage: TokenUsage
 
 
@@ -270,6 +278,8 @@ def build_chat_response(
     latency_ms: int,
     sensitive: SensitiveValues | None = None,
     settings: Any = None,
+    *,
+    timings: StageTimings,
 ) -> ChatResponse:
     """Build the HTTP 200 body from a final (or fallback-completed) graph state.
 
@@ -303,5 +313,6 @@ def build_chat_response(
         guardrails=merge([*(state.get("guardrails") or []), *scrub.findings()]),
         handoff=_handoff_view(findings),
         latency_ms=max(0, latency_ms),
+        timings=timings,
         usage=usage or TokenUsage(),
     )

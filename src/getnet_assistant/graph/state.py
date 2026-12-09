@@ -19,7 +19,10 @@ from getnet_assistant.guardrails.pii import mask_data
 AgentName = Literal["knowledge", "customer_support", "escalation"]
 Language = Literal["pt", "en", "es"]
 SourceSite = Literal["getnet_br", "getnet_global", "web"]
-ToolStatus = Literal["ok", "error", "timeout", "not_found", "invalid_arguments", "unavailable"]
+# Spec 004: `budget_exceeded` = not executed because the tool's per-task cap was reached
+ToolStatus = Literal[
+    "ok", "error", "timeout", "not_found", "invalid_arguments", "unavailable", "budget_exceeded"
+]
 AgentStatus = Literal["success", "partial", "failed"]
 OtherMerchant = Literal["none", "data_request", "mixed", "mention"]
 # Spec 003: what the current message says about talking to a person (research R4)

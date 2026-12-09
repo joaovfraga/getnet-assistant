@@ -1,4 +1,4 @@
-"""The served API and the router schema match the current design contracts (specs/003)."""
+"""The served API and the router schema match the current design contracts (specs/004)."""
 
 import json
 
@@ -9,7 +9,7 @@ from getnet_assistant import __version__
 from getnet_assistant.graph.state import RouterDecision
 from tests.conftest import ROOT
 
-CONTRACTS = ROOT / "specs" / "003-conversation-handoff" / "contracts"
+CONTRACTS = ROOT / "specs" / "004-evaluation-observability" / "contracts"
 
 
 @pytest.fixture(scope="module")
@@ -127,5 +127,5 @@ def test_router_decision_schema_matches_contract():
 
 
 def test_version_has_one_source(design, served):
-    """SC-008, research R10: served version = `__version__` = contract version (0.3.0)."""
-    assert served["info"]["version"] == __version__ == design["info"]["version"] == "0.3.0"
+    """SC-010, research R14: served version = `__version__` = contract version (0.4.0)."""
+    assert served["info"]["version"] == __version__ == design["info"]["version"] == "0.4.0"
