@@ -337,6 +337,11 @@ is never called (FR-014).
   normalizes it to a `Decimal`. It accepts `R$ 1.234,56`, `R$1,234.56` and `1234.56`, with or
   without `R$`. An expected amount matches when one extracted number equals it to the cent.
 
+**Trust boundary**: the mock repository's record generation (`JsonMerchantRepository` and its
+hourly seeding) is trusted as the data source. Only the arithmetic over those records is
+independent of the application. A bug in the generator would be shared by the API and the
+evaluator and would not be caught by the golden set; this is stated in the README.
+
 **Rationale**: the generator is the data source (the "database"), not the code under test. The
 aggregation in the tools is the logic under test, and re-implementing it independently is what
 gives FR-014 its value. Reading the seeded records avoids duplicating a 160-line generator, which
@@ -389,10 +394,13 @@ is the router's claim, not the answer's language).
 **Decision**:
 
 - **Case-trial result**: one pass or fail per expectation (each with type, description and, on
-  failure, a reason code), the critical errors, the error flag and reason, the route, the server
-  `latency_ms`, the client latency, the tokens (input, output) and `first_after_restart`. It
-  passes only when every expectation passes, it has no critical error and no error (FR-023,
-  FR-024).
+  failure, a reason code). The description is built only from the golden-set declaration (for
+  example `must_contain computed:sales_total`), never from resolved values, answer text or
+  matched content. A literal needle that holds personal data (a CPF, a card number) is shown by
+  its position (for example `must_not_contain text[1]`), never literally (FR-029). Each result
+  also holds the critical errors, the error flag and reason, the route, the server `latency_ms`,
+  the client latency, the tokens (input, output) and `first_after_restart`. It passes only when
+  every expectation passes, it has no critical error and no error (FR-023, FR-024).
 - **Expectation types** (FR-015) and the failure groups they report under (FR-027):
   `route`, `handoff_intent`, `other_merchant`, `agents` → routing; `tools_called`,
   `tools_not_called` → tools; `handoff` → handoff; `guardrails` → guardrails; `must_contain`,
@@ -523,7 +531,7 @@ titles, and needs a new ingest run).
   classification of an otherwise successful search is unchanged. SC-008 is checked offline and
   in the final run as: per knowledge agent, `search_knowledge_base` records whose status is not
   `budget_exceeded` ≤ 3.
-- `knowledge.md` v3 keeps "at most 3" and adds that a refused search means "report with what
+- `knowledge.md` v4 (US4; v3 is the US3 change) keeps "at most 3" and adds that a refused search means "report with what
   you have".
 
 **Rationale**: counting refused calls toward the budget avoids a loop where the model keeps

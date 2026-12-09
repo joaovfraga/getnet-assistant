@@ -13,10 +13,11 @@ Make the assistant observable and its quality measurable, then fix what the meas
 the 002/003 manual validations found. There is no new runtime dependency, infrastructure or
 agent:
 
-- **Logs and timings (US1)**: the existing HTTP middleware writes exactly one JSON line per
+- **Logs and timings (US1)**: the existing HTTP middleware writes exactly one `chat_request` JSON line per
   `POST /v1/chat` to stdout. The line is built from a typed allow-list (`RequestFacts`) of ids,
   enums and numbers. Every log line carries `event` and a UTC ISO 8601 `timestamp`. The same
-  middleware catches every unhandled exception and returns the JSON 500 itself, so no
+  middleware catches every unhandled exception, writes one `unhandled_error` event (exception
+  type only) in addition to the `chat_request` line, and returns the JSON 500 itself, so no
   traceback, which could hold request data, reaches Uvicorn's log. A request-scoped `StageClock` in `RunContext` measures the router and
   personality stages, including when they are cancelled, and the response gains
   `timings: {router_ms, personality_ms}`. The standard library `logging` module is enough. The
@@ -88,7 +89,7 @@ No NEEDS CLARIFICATION remains: research R1–R15 records every decision.
 | III. Grounded Answers | Strengthened: "keep source conditions" rule (FR-040); cited URLs and protocols checked again, independently, by the evaluator | PASS |
 | IV. Security and Privacy by Default | Log record built from an allow-list with no free text (tool names allow-listed too); marker-string tests; raw responses (with answers) never committed; reports hold no answer text or values; the evaluator never reads keys | PASS |
 | V. Testable Without Keys | Everything deterministic is tested offline, the evaluator included (recorded responses). The live suite is separate (`make eval`), as V requires | PASS |
-| VI. Observable and Measurable | The main driver: one JSON record per request with no personal data; stage timings in the response; README quality claims come from the committed reports | PASS |
+| VI. Observable and Measurable | The main driver: exactly one `chat_request` JSON record (an unhandled exception also writes one `unhandled_error` event, with the exception type only) per chat request, with no personal data; stage timings in the response; README quality claims come from the committed reports | PASS |
 | VII. Simplicity and Bounded Execution | The new limits are explicit and configurable (`KB_MAX_SEARCHES_PER_TASK`, 1–3 only, and `WARMUP_TIMEOUT_SECONDS`); refused searches count toward the 5-call budget, so loops stay bounded; no new dependency or component beyond the evaluator the spec requires | PASS |
 | Technical Constraints | Python 3.12, FastAPI, Pydantic v2, LangGraph; `docker compose up --build` unchanged; code and docs in English | PASS |
 
@@ -151,7 +152,7 @@ python -m evals publish <run> --as baseline|final   (full, clean tree, frozen se
 | `tools/knowledge.py` | `max_calls=settings.KB_MAX_SEARCHES_PER_TASK` on `search_knowledge_base`; `clean_title` on hit and web titles |
 | `guardrails/citations.py` | `clean_title()`; invisible characters stripped before title matching |
 | `guardrails/notices.py` | `partial_injection` (pt, en, es) |
-| `prompts/personality.md` (v5), `knowledge.md` (v3), `escalation.md` (v2) | research R12 rules; search-cap note |
+| `prompts/personality.md` (v5), `knowledge.md` (v3 in US3, v4 in US4), `escalation.md` (v2) | research R12 rules; search-cap note |
 | `Dockerfile` | `--no-access-log` in `CMD` |
 | `.gitignore` / `.dockerignore` | `evals/runs/` / `evals/` |
 | `pyproject.toml` | ruff `src` + `evals` (no dependency change) |

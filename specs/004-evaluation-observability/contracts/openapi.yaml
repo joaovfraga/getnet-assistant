@@ -52,8 +52,9 @@ paths:
         the answer is checked for secrets, personal data, citations and handoff protocols before
         it is returned.
 
-        Every request to this endpoint (200, 422, 500, 504) writes exactly one JSON record to
-        standard output, built from an allow-list of identifiers, enums and numbers: no message,
+        Every request to this endpoint (200, 422, 500, 504) writes exactly one `chat_request` JSON
+        record (an unhandled exception also writes one `unhandled_error` event, with the exception
+        type only) to standard output, built from an allow-list of identifiers, enums and numbers: no message,
         history, answer, user_id, model-written text, tool argument or result, or exception text.
 
         The server keeps no conversation: the client sends the previous turns in `history`. Only

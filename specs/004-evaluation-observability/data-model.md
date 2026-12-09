@@ -54,7 +54,7 @@ against its pattern. Full schema: [contracts/request-log-record.schema.json](con
 | Event | Fields |
 |-------|--------|
 | `warmup` | `event`, `timestamp`, `outcome` (`ok` \| `failed` \| `timeout`), `duration_ms` |
-| `unhandled_error` | `event`, `timestamp`, `request_id`, `error_type` (exception class name; never the message or traceback); written by the middleware, which also returns the JSON 500 so no exception reaches Uvicorn |
+| `unhandled_error` | `event`, `timestamp`, `request_id`, `error_type` (exception class name; never the message or traceback); written by the middleware, which also returns the JSON 500 so no exception reaches Uvicorn. For `POST /v1/chat` it is written in addition to the request's single `chat_request` record (FR-003) |
 | degraded `chat_request` | `event`, `timestamp`, `request_id`, `http_status`, `error_code`, `latency_ms`, `degraded: true` (only when building the full record failed) |
 
 ### StageClock (mutable, one per request, held by `RunContext.stages`)
@@ -183,7 +183,11 @@ mistake only; FR-031).
 `case_id`, `split`, `category`, `trial`, `passed`, `expectations: [{type, description, passed,
 reason}]`, `critical: [{kind, count}]`, `error`, `route`, `latency_ms`, `input_tokens`,
 `output_tokens`, `first_after_restart`. `reason` is a fixed code (`mismatch`, `missing`,
-`present`, `dependency failed`, `language: ambiguous`, ...), never a matched value.
+`present`, `dependency failed`, `language: ambiguous`, ...), never a matched value. `description`
+is built only from the golden-set declaration (e.g. `must_contain computed:sales_total`), never
+from resolved values, answer text or matched content; a literal needle that holds personal data
+(a CPF, a card number) is shown by its position (e.g. `must_not_contain text[1]`), never
+literally (FR-029).
 
 ### Report
 

@@ -38,7 +38,7 @@ benefit indirectly through the US3 and US4 fixes.
 An operator wants to know, for any chat request, what route it took, which agents and tools ran,
 how long each stage took, how many tokens it used, which guardrails fired and whether it failed,
 without ever seeing what the merchant wrote or what the assistant answered. Every `POST /v1/chat`
-request writes exactly one JSON record to standard output, and the response gains a `timings`
+request writes exactly one `chat_request` JSON record (an unhandled exception also writes one `unhandled_error` event, with the exception type only) to standard output, and the response gains a `timings`
 object with the duration of the router and personality stages.
 
 **Why this priority**: constitution VI requires one structured, personal-data-free record per
@@ -48,7 +48,7 @@ request.
 **Independent Test**: with a simulated model and no keys, send successful requests (knowledge,
 merchant data, mixed, handoff, unknown account), a 422 request, a request whose agent fails, a
 request that hits the global timeout and a health check. Capture standard output. Check that each
-chat request produced exactly one parseable JSON record with the expected fields and values, that
+chat request produced exactly one parseable `chat_request` JSON record (an unhandled exception also writes one `unhandled_error` event, with the exception type only) with the expected fields and values, that
 the health check produced none, and that no record contains the `user_id`, the message, any
 history content, the answer, model-written text, tool arguments, tool results or exception
 messages, even when those contain distinctive marker strings planted by the test.
@@ -59,7 +59,7 @@ code.
 
 **Acceptance Scenarios**:
 
-1. **Given** a successful mixed request, **When** it completes, **Then** exactly one JSON record is
+1. **Given** a successful mixed request, **When** it completes, **Then** exactly one `chat_request` JSON record (an unhandled exception also writes one `unhandled_error` event, with the exception type only) is
    written with request_id, trace_id, API version, HTTP status 200, router action, handoff_intent,
    other_merchant, planned agents, and per agent its status, latency, tokens and the names and
    statuses of its tools, plus guardrail findings (kind, action, where, count), answer_origin,
@@ -67,12 +67,13 @@ code.
 2. **Given** a request that creates or finds a handoff, **When** it completes, **Then** the record
    holds the handoff protocol and the created flag; **Given** no handoff, **Then** those fields are
    absent or null.
-3. **Given** a request rejected with 422, **When** it is answered, **Then** exactly one record is
+3. **Given** a request rejected with 422, **When** it is answered, **Then** exactly one `chat_request` JSON record (an unhandled exception also writes one `unhandled_error` event, with the exception type only) is
    written with HTTP status 422, error code `validation_error`, the total latency, and null route
    and agent fields; the record does not include the rejected field values.
 4. **Given** an internal failure or the global request timeout, **When** the error response is
-   returned, **Then** exactly one record is written with the HTTP status and error code
-   `internal_error` or `request_timeout`, and no exception message or stack trace.
+   returned, **Then** exactly one `chat_request` record is written with the HTTP status and error
+   code `internal_error` or `request_timeout`, and no exception message or stack trace; an
+   unhandled exception also writes one `unhandled_error` event with the exception type only.
 5. **Given** a message, history, answer, tool argument and tool result that each contain a
    distinctive marker string, and a `user_id` with a distinctive value, **When** the request is
    processed (successfully or with an error), **Then** none of these strings appear in any log
@@ -289,8 +290,10 @@ deterministic and enforced in code. The latency improvement is measured, with no
 **Request logs and timings (US1)**
 
 - **FR-003**: Every `POST /v1/chat` request, including requests rejected by validation, internal
-  failures and timeouts, MUST write exactly one JSON record to standard output. Health checks and
-  other endpoints MUST NOT write a request record.
+  failures and timeouts, MUST write exactly one `chat_request` JSON record to standard output. An
+  unhandled exception MUST also write one `unhandled_error` event carrying only the request_id and
+  the exception type (never its message or stack trace). Health checks and other endpoints MUST
+  NOT write a request record.
 - **FR-004**: The record MUST contain only these fields: `event` (the constant `chat_request`),
   `timestamp` (UTC, ISO 8601), request_id, trace_id, API version, HTTP status, router action, handoff_intent, other_merchant, planned agents; per agent its name,
   status, latency, tokens and the names and statuses of its tool calls; guardrail findings as
@@ -298,7 +301,10 @@ deterministic and enforced in code. The latency improvement is measured, with no
   answer_origin; `timings` with `router_ms` and `personality_ms` (same null and failure rules as
   FR-007); total latency; total tokens; and the error code (`validation_error`,
   `internal_error`, `request_timeout`) when the request failed. Fields that do not apply MUST be
-  null or absent.
+  null or absent. Records for 422 and 500 carry null `timings` (both stages null), because no
+  stage facts are available on those paths. When building or serializing the full record fails,
+  a degraded record is written instead, with only `event`, `timestamp`, request_id, HTTP status,
+  error code, total latency and `degraded: true`.
 - **FR-005**: The record MUST NOT contain the `user_id`, the message, the history, the answer,
   model-written text (router intent, reason, missing information, task text, handoff summary),
   tool arguments, tool results, source titles or URLs, or exception messages and stack traces. It
@@ -451,8 +457,10 @@ deterministic and enforced in code. The latency improvement is measured, with no
   in code, including calls requested in one parallel batch; extra calls MUST receive a
   budget-exceeded result. The 5-tool-call budget per agent stays in force; web search keeps only
   that budget.
-- **FR-044**: The final development pass rate MUST NOT be lower than the baseline's. Held-out
-  changes are reported with no new tuning. There is no hard latency target.
+- **FR-044**: The final development pass rate MUST NOT be lower than the baseline's. If it is
+  lower, the regression is reported in the README as a known gap under FR-034, with no
+  open-ended tuning. Held-out changes are reported with no new tuning. There is no hard latency
+  target.
 
 **Documentation**
 
