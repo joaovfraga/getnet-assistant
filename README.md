@@ -312,6 +312,8 @@ timings, latency and tokens. It never holds the message, the answer, history, to
 results, `user_id`, personal data or exception text. Schema:
 [`request-log-record.schema.json`](specs/004-evaluation-observability/contracts/request-log-record.schema.json).
 
+Example from an offline test run (so latency and tokens are small):
+
 ```json
 {"event":"chat_request","timestamp":"2026-12-09T22:28:36.833Z","request_id":"…","trace_id":"…",
  "api_version":"0.4.0","http_status":200,"error_code":null,"router_action":"execute",
@@ -439,8 +441,9 @@ They were never used to tune the agent.
 
 The log records are enough to compute, in a log platform:
 
-- **Business metrics**: requests per route and agent; handoffs created and their rate per
-  merchant; the share of answers from the deterministic fallback; guardrail findings per kind
+- **Business metrics**: requests per route and agent; handoffs created and their share of
+  requests (the records hold no `user_id`, so a per-merchant rate would need extra
+  instrumentation); the share of answers from the deterministic fallback; guardrail findings per kind
   (injection, other merchant, personal data, citations); tokens per route.
 - **Alerts**: a rise in `http_status` 500 or 504 or in `unhandled_error` events; a rise in
   `answer_origin: "fallback"` or in `router_action: "clarify"` (a sign of model failures);
@@ -536,7 +539,8 @@ plus choices made during implementation:
 - **API process**: the API rebuilds the simulated repository every hour, so long-running
   processes stay relative to the current date.
 - **Milestone exception**: no PII masking before the router model, and no JSON logs or traces
-  (specs 002 and 004). Spec 002 has since delivered the masking and the other guardrails.
+  (specs 002 and 004). Spec 002 has since delivered the masking and the other guardrails, and
+  spec 004 the JSON request logs (request and trace ids only; no distributed tracing).
 
 ## AI-assisted development
 
