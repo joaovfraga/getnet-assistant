@@ -255,3 +255,12 @@ def test_the_shipped_golden_set_validates():
     assert sum(1 for c in golden.cases if c.split == "dev") >= 25
     assert sum(1 for c in golden.cases if c.split == "heldout") >= 6
     assert coverage_warnings(golden) == []
+
+
+def test_own_protocol_needle(data):
+    _case(data, "hd-request")["expect"][1]["needles"] = [{"own_protocol": True}]
+    golden = parse(data)
+    assert describe(golden.case("hd-request").expect[1]) == "must_contain own_protocol"
+    _case(data, "hd-request")["expect"][1]["needles"] = [{"own_protocol": False}]
+    with pytest.raises(GoldenSetError):
+        parse(data)

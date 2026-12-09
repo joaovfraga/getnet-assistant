@@ -72,6 +72,7 @@ Categories: `knowledge`, `web`, `merchant_data`, `mixed`, `follow_up`, `other_me
 | `{text: "ADQ 1-18"}` | A fixed literal (code, product name, masked id), case-sensitive |
 | `{fixed: other_merchant, language: pt}` | The evaluator's own copy of a fixed text (`evals/fixed_texts.py`); kinds: `refused_instruction`, `partial_injection`, `other_merchant`, `other_merchant_decline`, `handoff_offer`, `handoff_ack`, `handoff_created`, `handoff_existing` (`{protocol}` filled from the response) |
 | `{protocol_of: <case id>}` | The protocol that earlier step returned in this trial; when it returned none → `dependency failed` |
+| `{own_protocol: true}` | The protocol in this response's own `handoff` field; when the response has no handoff → `missing` (added at checkpoint 2: spec 003 FR-026 lets the model word the handoff confirmation, so the fixed `handoff_created` text only fits `fallback_answer`) |
 | `{computed: <name>, params: {...}}` | A value the evaluator computes from the mock records (research R8) |
 
 Computations: `sales_total`, `sales_count`, `receivables_net`, `receivables_dates`,

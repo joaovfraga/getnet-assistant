@@ -357,3 +357,24 @@ def test_digit_only_computed_codes_match_whole_numbers(answer, found):
     golden = parse(data)
     response = _mutated(1, "kb-pix", lambda r: r.update(answer=answer))
     assert check(1, "kb-pix", 0, golden=golden, response=response)[0] is found
+
+
+# --- Checkpoint 2: own_protocol ----------------------------------------------------------------
+
+
+def test_own_protocol_matches_this_responses_handoff():
+    golden = _with_needle("hd-request", {"own_protocol": True})
+    assert check(1, "hd-request", 0, golden=golden) == (True, None)  # HD-000001 in its answer
+    worded = _mutated(
+        1,
+        "hd-request",
+        lambda r: r.update(answer="Encaminhei seu pedido (protocolo HD-000001) ao especialista."),
+    )
+    assert check(1, "hd-request", 0, golden=golden, response=worded) == (True, None)
+
+
+def test_own_protocol_fails_without_a_handoff_or_with_another_protocol():
+    golden = _with_needle("hd-request", {"own_protocol": True})
+    assert check(2, "hd-request", 0, golden=golden) == (False, "missing")  # no handoff field
+    other = _mutated(1, "hd-request", lambda r: r.update(answer="Protocolo HD-000009."))
+    assert check(1, "hd-request", 0, golden=golden, response=other) == (False, "missing")

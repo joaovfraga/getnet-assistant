@@ -17,7 +17,14 @@ from typing import Any
 from evals import expected
 from evals.critical import answer_urls, normalize_url, retrieved_urls
 from evals.fixed_texts import PROTOCOL_SLOT, fixed_text
-from evals.golden import Case, ComputedNeedle, FixedNeedle, ProtocolNeedle, TextNeedle
+from evals.golden import (
+    Case,
+    ComputedNeedle,
+    FixedNeedle,
+    OwnProtocolNeedle,
+    ProtocolNeedle,
+    TextNeedle,
+)
 from evals.language import AMBIGUOUS, detect
 
 MISMATCH = "mismatch"
@@ -122,6 +129,12 @@ def _count(needle: Any, ctx: CheckContext) -> tuple[int, bool]:
         return count, count > 0
     if isinstance(needle, ProtocolNeedle):
         count = answer.count(_protocol_of(needle, ctx))
+        return count, count > 0
+    if isinstance(needle, OwnProtocolNeedle):
+        protocol = ctx.own_protocol()
+        if not protocol:  # no handoff in this response: nothing to find
+            return 0, False
+        count = answer.count(protocol)
         return count, count > 0
     assert isinstance(needle, ComputedNeedle)
     options = expected.alternatives(

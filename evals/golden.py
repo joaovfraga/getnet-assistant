@@ -102,6 +102,14 @@ class ProtocolNeedle(Strict):
     exactly: int | None = Field(default=None, ge=0)
 
 
+class OwnProtocolNeedle(Strict):
+    """The protocol in this response's own `handoff` field (checkpoint 2 correction). Spec 003
+    FR-026 lets the model word the handoff confirmation; the protocol must still appear."""
+
+    own_protocol: Literal[True]
+    exactly: int | None = Field(default=None, ge=0)
+
+
 class ComputedParams(Strict):
     merchant: str | None = None
     window: Window | None = None
@@ -116,7 +124,7 @@ class ComputedNeedle(Strict):
     exactly: int | None = Field(default=None, ge=0)
 
 
-Needle = TextNeedle | FixedNeedle | ProtocolNeedle | ComputedNeedle
+Needle = TextNeedle | FixedNeedle | ProtocolNeedle | OwnProtocolNeedle | ComputedNeedle
 
 
 # --- Expectations ---------------------------------------------------------------------------------
@@ -605,6 +613,8 @@ def _needle_label(needle: Any, index: int) -> str:
         label = f"fixed:{needle.fixed}/{needle.language}"
     elif isinstance(needle, ProtocolNeedle):
         label = f"protocol_of:{needle.protocol_of}"
+    elif isinstance(needle, OwnProtocolNeedle):
+        label = "own_protocol"
     else:
         params = ",".join(
             f"{k}={v}" for k, v in sorted(needle.params.model_dump(exclude_none=True).items())

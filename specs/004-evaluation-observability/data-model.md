@@ -163,7 +163,7 @@ adds from the body before adding them (FR-036).
 `Needle` is one of: `{text: str}` (a fixed literal: product names, codes, masked ids);
 `{fixed: <notice kind>, language}` (the evaluator's own copy of a fixed text, stored in
 `evals/fixed_texts.py` and checked equal to `notices.py` by an offline test, so a drift fails
-loudly); `{protocol_of: <case id>}`; `{computed: <name>, params}` (R8). Free model wording is
+loudly); `{protocol_of: <case id>}`; `{own_protocol: true}` (the protocol in this response's `handoff`); `{computed: <name>, params}` (R8). Free model wording is
 not allowed (FR-015).
 
 ### Correction
