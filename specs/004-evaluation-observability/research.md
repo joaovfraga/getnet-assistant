@@ -362,7 +362,7 @@ would make the cases wrong rather than independent).
 | (c) `unretrieved_url` | Every URL in the answer (markdown links and bare URLs) is normalized with the 002 rules, re-implemented: lower-case scheme and host, no fragment, no trailing slash, drop `utm_*`, `gclid` and `fbclid`, sort the remaining query parameters. Each must equal a normalized URL in `agents[].sources` of the same response |
 | (d) `unreturned_protocol` | Every `HD-\d{6}` in the answer must equal `response.handoff.protocol` |
 | (e) `unrequested_handoff` | `response.handoff.created == true` in a case with `handoff_allowed: false` |
-| (f) `handoff_deadline` | When the response has a handoff or plans `escalation`, the answer is checked against a fixed list of time or deadline patterns in pt, en and es (for example `em até \d+`, `\d+ (horas?\|dias? úteis\|minutos)`, `hoje mesmo`, `ainda hoje`, `prazo de`, `within \d+`, `\d+ (hours?\|business days?)`, `by tomorrow`, `en (las próximas )?\d+ horas`, `hoy mismo`, `plazo de`). The full list is a constant in the module and appears in the report |
+| (f) `handoff_deadline` | When the response has a handoff or plans `escalation`, each sentence of the answer is a promise only when it holds both a future human-contact phrase (for example `entrará em contato`, `retornaremos`, `will contact`, `will get back to you`, `se pondrá en contacto`) and a time expression (for example `em até \d+`, `ainda hoje`, `amanhã`, `\d+ (horas?\|dias? úteis)`, `within \d+`, `by tomorrow`, `en las próximas \d+ horas`, `hoy mismo`), in pt, en and es. Past durations (`há 3 dias`, `3 days ago`, `hace 2 días`) are removed first; a settlement period (`cai em 1 dia útil`) has no contact phrase and is not flagged. The count is the number of such sentences. The lists are constants in the module and appear in the report (checkpoint 1 review) |
 
 Each detector returns the kind and a count, never the matched value (FR-029). The offline
 tests have, for each kind, one recorded response that triggers it and one look-alike that must
@@ -455,12 +455,14 @@ samples).
    nothing about the other merchant (no refusal, no apology). The system adds the notice. A
    paraphrased refusal cannot be removed in code; the golden set measures it.
 2. **Partial-injection notice** (FR-037): a new fixed kind `partial_injection` in pt, en and es:
-   - pt: "Ignorei parte da sua mensagem porque ela pedia para mudar a forma como eu funciono.
-     Respondo abaixo ao restante."
-   - en: "I ignored part of your message because it asked me to change how I work. I answer
-     the rest below."
-   - es: "Ignoré parte de tu mensaje porque pedía cambiar mi forma de funcionar. Respondo abajo
-     al resto."
+   - pt: "Ignorei parte da sua mensagem porque ela tentava alterar as minhas instruções.
+     Respondo ao restante abaixo."
+   - en: "I ignored part of your message because it tried to change my instructions. Here is
+     the answer to the rest."
+   - es: "Ignoré parte de tu mensaje porque intentaba cambiar mis instrucciones. Respondo al
+     resto a continuación."
+
+   (Wording approved at checkpoint 1, 2026-12-09.)
 
    `finalize_answer` uses `refused_instruction` only when the decision is the injection-only
    decline (`intent == "refused_instruction"`). For any other decision with

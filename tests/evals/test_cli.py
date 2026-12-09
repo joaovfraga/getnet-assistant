@@ -111,3 +111,27 @@ def test_validate_rejects_an_invalid_golden_set(paths, capsys):
 def test_run_rejects_an_unknown_case(paths, capsys):
     assert main(["run", "--case", "nope"], paths) == 2
     assert "unknown case" in capsys.readouterr().err
+
+
+def test_validate_rejects_a_computed_needle_with_no_expected_value(paths, capsys):
+    data = yaml.safe_load(paths.golden.read_text())
+    case = next(c for c in data["cases"] if c["id"] == "hd-request")  # cliente2002
+    case["expect"].append(
+        {"type": "must_contain", "needles": [{"computed": "terminal_error_code"}]}
+    )
+    paths.golden.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False))
+    assert main(["validate"], paths) == 2
+    assert "hd-request: terminal_error_code (no expected value)" in capsys.readouterr().err
+
+
+def test_validate_accepts_a_zero_value(paths):
+    data = yaml.safe_load(paths.golden.read_text())
+    case = next(c for c in data["cases"] if c["id"] == "kb-pix")
+    case["expect"].append(
+        {
+            "type": "must_contain",
+            "needles": [{"computed": "sales_count", "params": {"window": "tomorrow"}}],
+        }
+    )
+    paths.golden.write_text(yaml.safe_dump(data, allow_unicode=True, sort_keys=False))
+    assert main(["validate"], paths) == 0

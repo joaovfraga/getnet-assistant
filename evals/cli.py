@@ -92,7 +92,7 @@ def _uncomputable(golden: GoldenSet, paths: Paths, moment: datetime) -> list[str
                 if not isinstance(needle, ComputedNeedle):
                     continue
                 try:
-                    expected.compute(
+                    values = expected.compute(
                         needle.computed,
                         needle.params,
                         user_id=case.user_id,
@@ -101,6 +101,9 @@ def _uncomputable(golden: GoldenSet, paths: Paths, moment: datetime) -> list[str
                     )
                 except Exception as exc:
                     problems.append(f"{case.id}: {needle.computed} ({type(exc).__name__})")
+                    continue
+                if not values:  # it could never pass; a zero amount or count is a value
+                    problems.append(f"{case.id}: {needle.computed} (no expected value)")
     return problems
 
 

@@ -16,6 +16,7 @@ from evals.expected import (
     date_matches,
     extract_amounts,
     hour_of,
+    whole_number_count,
     window_dates,
 )
 
@@ -183,3 +184,21 @@ def test_dates_match_in_common_formats(text):
 def test_other_dates_do_not_match():
     assert not date_matches("Cai em 18/12/2026.", date(2026, 12, 8))
     assert not date_matches("Cai em 9 de dezembro.", date(2026, 12, 8))
+
+
+@pytest.mark.parametrize(
+    "text,count",
+    [
+        ("em até 48x", 1),
+        ("48 ou 48", 2),
+        ("148", 0),
+        ("4,48", 0),
+        ("48,5", 0),
+        ("4.48", 0),
+        ("5100", 0),
+        ("código 51.", 1),
+    ],
+)
+def test_whole_number_count(text, count):
+    digits = "51" if "51" in text else "48"
+    assert whole_number_count(text, digits) == count

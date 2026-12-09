@@ -263,15 +263,28 @@ def date_matches(text: str, day: date) -> bool:
     return False
 
 
+def whole_number_count(text: str, digits: str) -> int:
+    """Occurrences of a digit-only value as a whole number: "48" is not found in 148, 4,48,
+    48,5 or 5100."""
+    pattern = rf"(?<![\d.,]){re.escape(digits)}(?!\d|[.,]\d)"
+    return len(re.findall(pattern, text or ""))
+
+
+def is_digits(value: object) -> bool:
+    return isinstance(value, str) and value.isascii() and value.isdigit()
+
+
 def value_found(text: str, value: Value) -> bool:
     if isinstance(value, Decimal):
         return amount_matches(text, value)
     if isinstance(value, bool):  # pragma: no cover - not produced
         return False
     if isinstance(value, int):
-        return re.search(rf"(?<![\d.,]){value}(?![\d])", text or "") is not None
+        return whole_number_count(text, str(value)) > 0
     if isinstance(value, date):
         return date_matches(text, value)
+    if is_digits(value):
+        return whole_number_count(text, value) > 0
     return str(value).casefold() in (text or "").casefold()
 
 
@@ -286,6 +299,8 @@ def occurrences(text: str, values: list[Value]) -> int:
     value = values[0]
     if isinstance(value, Decimal):
         return extract_amounts(text).count(value.quantize(CENT))
+    if is_digits(value):
+        return whole_number_count(text, value)
     if isinstance(value, str):
         return (text or "").casefold().count(value.casefold())
     return 1 if value_found(text, value) else 0

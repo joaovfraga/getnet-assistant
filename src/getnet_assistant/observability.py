@@ -92,6 +92,12 @@ def configure_logging() -> logging.Logger:
     `propagate` stays True so test log capture (and any root handler an operator configures)
     still sees the records; uvicorn configures no root handler, so production output is one line
     per event.
+
+    Deviation from research R2 (accepted at checkpoint 1): if a root handler that writes to
+    stdout is ever configured (for example `logging.basicConfig` or a uvicorn `--log-config`
+    with a root logger), every request record is printed twice, once by this handler and once
+    by the root handler. Set `propagate = False` here, and capture these records in tests with a
+    handler on this logger, before configuring one.
     """
     logger = logging.getLogger(REQUEST_LOGGER)
     if not any(isinstance(h, _StdoutHandler) for h in logger.handlers):

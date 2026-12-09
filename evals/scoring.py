@@ -12,7 +12,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 from typing import Any
 
-from evals.critical import DEADLINE_PATTERNS, KINDS, detect_all
+from evals.critical import CONTACT_PATTERNS, KINDS, PAST_PATTERNS, TIME_PATTERNS, detect_all
 from evals.expectations import CheckContext, evaluate
 from evals.golden import GROUP_ORDER, GROUPS, GoldenSet, describe, file_sha256
 from evals.runner import iso, parse_iso, read_json
@@ -364,7 +364,11 @@ def score_run(
             "percentile_method": "nearest-rank",
             "concurrency": 1,
             "label": label,
-            "deadline_patterns": list(DEADLINE_PATTERNS),
+            "deadline_patterns": {
+                "contact": list(CONTACT_PATTERNS),
+                "time": list(TIME_PATTERNS),
+                "past_removed": list(PAST_PATTERNS),
+            },
         },
         "criteria": {"items": items, "all_met": all(i["met"] for i in items)},
         "pass_rates": {

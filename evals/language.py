@@ -239,13 +239,15 @@ def clean(text: str) -> str:
 
 
 def scores(text: str) -> dict[str, float]:
-    words = [w.lower() for w in _WORD.findall(clean(text))]
+    words = [w.lower() for w in _WORD.findall(text)]
     return {lang: float(sum(1 for w in words if w in stop)) for lang, stop in STOPWORDS.items()}
 
 
 def detect(text: str) -> tuple[str | None, str]:
     """`(language, "ok")`, or `(None, "language: ambiguous")`."""
     cleaned = clean(text or "")
+    if not _WORD.search(cleaned):  # only fixed notices (or nothing) left: vote on the whole answer
+        cleaned = text or ""
     result = scores(cleaned)
     ranked = sorted(result.items(), key=lambda kv: kv[1], reverse=True)
     if ranked[0][1] == ranked[1][1]:  # tie-break: each distinctive character counts one

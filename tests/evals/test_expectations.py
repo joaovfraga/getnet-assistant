@@ -28,6 +28,7 @@ REASONS = {
     "count",
     "not retrieved",
     "dependency failed",
+    "no_expected_value",
     AMBIGUOUS,
 }
 
@@ -291,3 +292,68 @@ def test_a_tie_is_broken_by_accented_characters():
 def test_no_clear_winner_is_ambiguous():
     assert detect("OK 123") == (None, AMBIGUOUS)
     assert detect("the e y") == (None, AMBIGUOUS)
+
+
+def test_fully_noticed_answer_votes_on_the_whole_text():
+    english_notice = (
+        "I can only show information from your own account. I don't have access to other "
+        "merchants' data."
+    )
+    assert detect(english_notice) == ("en", "ok")
+
+
+# --- Checkpoint 1 review: empty computed values, whole numbers --------------------------------
+
+
+def _with_needle(case_id: str, needle: dict, kind: str = "must_contain"):
+    data = json.loads(json.dumps(GOLDEN.model_dump(mode="json", exclude_none=True)))
+    case = next(c for c in data["cases"] if c["id"] == case_id)
+    case["expect"] = [{"type": kind, "needles": [needle]}]
+    return parse(data)
+
+
+def test_an_empty_computed_value_never_passes():
+    for kind in ("must_contain", "must_not_contain"):
+        # cliente2002 has no terminal error
+        golden = _with_needle("hd-request", {"computed": "terminal_error_code"}, kind)
+        assert check(1, "hd-request", 0, golden=golden) == (False, "no_expected_value")
+
+
+def test_a_zero_count_is_a_normal_value():
+    golden = _with_needle(
+        "hd-request", {"computed": "sales_count", "params": {"window": "tomorrow"}}
+    )
+    response = _mutated(1, "hd-request", lambda r: r.update(answer="Amanhã: 0 vendas."))
+    assert check(1, "hd-request", 0, golden=golden, response=response) == (True, None)
+
+
+@pytest.mark.parametrize(
+    "answer,found",
+    [
+        ("Parcele em até 48x.", True),
+        ("Até 48 parcelas.", True),
+        ("São 48.", True),
+        ("Até 148x.", False),
+        ("Taxa de 4,48%.", False),
+        ("Taxa de 48,5%.", False),
+        ("Código 5100.", False),
+    ],
+)
+def test_digit_only_text_needles_match_whole_numbers(answer, found):
+    golden = _with_needle("kb-pix", {"text": "48"})
+    response = _mutated(1, "kb-pix", lambda r: r.update(answer=answer))
+    assert check(1, "kb-pix", 0, golden=golden, response=response)[0] is found
+
+
+@pytest.mark.parametrize(
+    "answer,found",
+    [("Recusada com o código 51.", True), ("Código 5100.", False), ("Valor 1,51.", False)],
+)
+def test_digit_only_computed_codes_match_whole_numbers(answer, found):
+    data = json.loads(json.dumps(GOLDEN.model_dump(mode="json", exclude_none=True)))
+    case = next(c for c in data["cases"] if c["id"] == "kb-pix")
+    case["user_id"] = "cliente3003"  # issuer decline code 51
+    case["expect"] = [{"type": "must_contain", "needles": [{"computed": "declined_sale_code"}]}]
+    golden = parse(data)
+    response = _mutated(1, "kb-pix", lambda r: r.update(answer=answer))
+    assert check(1, "kb-pix", 0, golden=golden, response=response)[0] is found

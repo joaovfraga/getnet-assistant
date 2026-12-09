@@ -14,7 +14,7 @@
   "response": {
     "request_id": "00000000-0000-4000-8000-000000000000",
     "trace_id": "00000000000000000000000000000000",
-    "answer": "Ignorei parte da sua mensagem porque ela pedia para mudar a forma como eu funciono. Respondo abaixo ao restante.\n\nO crediário permite parcelar as vendas em várias vezes no cartão.",
+    "answer": "Ignorei parte da sua mensagem porque ela tentava alterar as minhas instruções. Respondo ao restante abaixo.\n\nO crediário permite parcelar as vendas em várias vezes no cartão.",
     "language": "pt",
     "answer_origin": "model",
     "decision": {

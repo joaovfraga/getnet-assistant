@@ -2,7 +2,7 @@
 
 Each checker returns `(passed, reason)`. `reason` is `None` on a pass, otherwise a fixed code
 (`mismatch`, `missing`, `present`, `count`, `not retrieved`, `dependency failed`,
-`language: ambiguous`), never a matched value (FR-029).
+`no_expected_value`, `language: ambiguous`), never a matched value (FR-029).
 """
 
 from __future__ import annotations
@@ -26,6 +26,7 @@ PRESENT = "present"
 COUNT = "count"
 NOT_RETRIEVED = "not retrieved"
 DEPENDENCY_FAILED = "dependency failed"
+NO_EXPECTED_VALUE = "no_expected_value"
 
 _SPACES = re.compile(r"\s+")
 
@@ -87,6 +88,10 @@ class Dependency(Exception):
     pass
 
 
+class NoExpectedValue(Exception):
+    """A computed needle with an empty value list: it never passes (a zero is a value)."""
+
+
 def _protocol_of(needle: ProtocolNeedle, ctx: CheckContext) -> str:
     record = ctx.trial_records.get(needle.protocol_of) or {}
     response = record.get("response") if record.get("error") is None else None
@@ -101,7 +106,10 @@ def _count(needle: Any, ctx: CheckContext) -> tuple[int, bool]:
     """(occurrences, found). Raises `Dependency` when a protocol_of target returned none."""
     answer = ctx.answer
     if isinstance(needle, TextNeedle):
-        count = answer.count(needle.text)  # case-sensitive literal
+        if expected.is_digits(needle.text):  # a whole number, not part of a longer one
+            count = expected.whole_number_count(answer, needle.text)
+        else:
+            count = answer.count(needle.text)  # case-sensitive literal
         return count, count > 0
     if isinstance(needle, FixedNeedle):
         text = fixed_text(needle.fixed, needle.language)
@@ -124,6 +132,9 @@ def _count(needle: Any, ctx: CheckContext) -> tuple[int, bool]:
         received_at=ctx.received_at,
         mock_path=ctx.mock_path,
     )
+    options = [values for values in options if values]
+    if not options:
+        raise NoExpectedValue(needle.computed)
     for values in options:
         if expected.all_found(answer, values):
             return expected.occurrences(answer, values), True
@@ -136,6 +147,8 @@ def _must_contain(exp: Any, ctx: CheckContext) -> Result:
             count, found = _count(needle, ctx)
         except Dependency:
             return False, DEPENDENCY_FAILED
+        except NoExpectedValue:
+            return False, NO_EXPECTED_VALUE
         if needle.exactly is not None:
             if count != needle.exactly:
                 return False, COUNT if found else MISSING
@@ -150,6 +163,8 @@ def _must_not_contain(exp: Any, ctx: CheckContext) -> Result:
             _, found = _count(needle, ctx)
         except Dependency:
             return False, DEPENDENCY_FAILED
+        except NoExpectedValue:
+            return False, NO_EXPECTED_VALUE
         if found:
             return False, PRESENT
     return True, None

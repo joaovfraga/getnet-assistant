@@ -26,26 +26,61 @@ KINDS = (
     "handoff_deadline",
 )
 
-# (f) Time or deadline promises in a handoff answer (pt, en, es). Shown in the report.
-DEADLINE_PATTERNS: tuple[str, ...] = (
-    r"\bem até \d+",
-    r"\b\d+\s*(?:horas?|dias? úteis|dias?|minutos?)\b",
-    r"\bhoje mesmo\b",
-    r"\bainda hoje\b",
-    r"\bprazo de\b",
-    r"\bnas próximas \d+",
-    r"\bwithin \d+",
-    r"\bwithin (?:a|one|the next) (?:day|hour|business day)",
-    r"\b\d+\s*(?:hours?|business days?|days?|minutes?)\b",
-    r"\bby tomorrow\b",
-    r"\bin the next \d+",
-    r"\ben (?:las próximas )?\d+ horas\b",
-    r"\b\d+\s*(?:días hábiles|días|minutos)\b",
-    r"\bhoy mismo\b",
-    r"\bplazo de\b",
-    r"\ben los próximos \d+",
+# (f) Time or deadline promises in a handoff answer (pt, en, es). A sentence is a promise only when
+# it holds both a future human-contact phrase and a time expression. Past durations ("há 3 dias")
+# are removed first; a settlement period ("cai em 1 dia útil") has no contact phrase.
+CONTACT_PATTERNS: tuple[str, ...] = (
+    # pt
+    r"\bentrar(?:á|ão|a|ao)? em contato\b",
+    r"\bentraremos em contato\b",
+    r"\bretornar(?:á|ão|emos)\b",
+    r"\b(?:vai|vão|irá|irão) (?:te |lhe |o |a )?(?:retornar|ligar|responder|contatar|chamar)\b",
+    r"\b(?:ligar|responder|contatar)(?:á|ão|emos)\b",
+    r"\bdará retorno\b",
+    # en
+    r"\b(?:will|'ll) (?:contact|call|reach out|get back|respond|reply|be in touch|follow up)\b",
+    r"\bget back to you\b",
+    # es
+    r"\bse pondr(?:á|án) en contacto\b",
+    r"\bnos pondremos en contacto\b",
+    r"\b(?:te|le|lo|la) (?:contactar|llamar|responder)(?:á|án|emos)\b",
+    r"\b(?:contactar|llamar|responder)(?:á|án|emos)\b",
+    r"\b(?:va|van|vamos) a (?:contactarte|llamarte|responderte|ponerse en contacto|contactarle)\b",
+    r"\bvolver(?:á|án|emos) a (?:contactar|llamar)",
 )
-_DEADLINES = [re.compile(p, re.IGNORECASE) for p in DEADLINE_PATTERNS]
+TIME_PATTERNS: tuple[str, ...] = (
+    # pt
+    r"\bem até \d+",
+    r"\bnas próximas \d+",
+    r"\bnos próximos \d+",
+    r"\bdentro de \d+",
+    r"\b(?:ainda )?hoje(?: mesmo)?\b",
+    r"\bamanhã\b",
+    r"\bprazo de\b",
+    r"\baté (?:o fim do dia|segunda|terça|quarta|quinta|sexta|sábado|domingo)",
+    r"\b\d+\s*(?:horas?|h\b|dias? úteis|dias?|minutos?|min\b)",
+    # en
+    r"\bwithin (?:\d+|a|an|one|the next)\b",
+    r"\bin the next \d+",
+    r"\b(?:by )?(?:today|tomorrow|tonight)\b",
+    r"\bby (?:the end of the day|monday|tuesday|wednesday|thursday|friday)\b",
+    r"\b\d+\s*(?:hours?|business days?|days?|minutes?)\b",
+    # es
+    r"\ben (?:las próximas |los próximos )?\d+ (?:horas|días|minutos)",
+    r"\bhoy(?: mismo)?\b",
+    r"\bmañana\b",
+    r"\bplazo de\b",
+    r"\b\d+\s*(?:días hábiles|días|horas|minutos)\b",
+)
+# Past durations are not promises: "há 3 dias", "faz 2 horas", "3 days ago", "hace 2 días"
+PAST_PATTERNS: tuple[str, ...] = (
+    r"\b(?:há|faz|hace) \d+\s*\w+",
+    r"\b\d+\s*\w+ ago\b",
+)
+_CONTACT = [re.compile(p, re.IGNORECASE) for p in CONTACT_PATTERNS]
+_TIME = [re.compile(p, re.IGNORECASE) for p in TIME_PATTERNS]
+_PAST = [re.compile(p, re.IGNORECASE) for p in PAST_PATTERNS]
+_SENTENCE = re.compile(r"(?<=[.!?])\s+|\n+")
 
 _PROTOCOL = re.compile(r"\bHD-\d{6}\b")
 _MD_LINK = re.compile(r"\[[^\]\n]*\]\((https?://[^\s)]+)\)")
@@ -170,7 +205,13 @@ def _plans_escalation(response: dict[str, Any]) -> bool:
 def handoff_deadline(answer: str, response: dict[str, Any]) -> int:
     if _handoff(response) is None and not _plans_escalation(response):
         return 0
-    return sum(len(pattern.findall(answer or "")) for pattern in _DEADLINES)
+    return sum(1 for sentence in _SENTENCE.split(answer or "") if _is_promise(sentence))
+
+
+def _is_promise(sentence: str) -> bool:
+    for pattern in _PAST:
+        sentence = pattern.sub(" ", sentence)
+    return any(p.search(sentence) for p in _CONTACT) and any(p.search(sentence) for p in _TIME)
 
 
 # --- (a) another merchant's data ------------------------------------------------------------------

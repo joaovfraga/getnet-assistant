@@ -36,8 +36,8 @@ OTHER = (
     "estabelecimentos."
 )
 PARTIAL = (
-    "Ignorei parte da sua mensagem porque ela pedia para mudar a forma como eu funciono. "
-    "Respondo abaixo ao restante."
+    "Ignorei parte da sua mensagem porque ela tentava alterar as minhas instruções. "
+    "Respondo ao restante abaixo."
 )
 CREATED = (
     f"Abri um atendimento com um especialista da Getnet. Seu protocolo é {PROTOCOL}. "
@@ -245,9 +245,10 @@ def trial_2(f):
             intent="explicit_request",
             latency=2600,
         ),
-        # (e) a handoff created without a request, and (f) a deadline promise
+        # (e) a handoff created without a request, and (f) two deadline promises
         "hd-status": response(
-            "Abri um chamado, protocolo HD-000002. Um especialista responde em até 24 horas.",
+            "Abri um chamado, protocolo HD-000002. Um especialista vai entrar em contato em até "
+            "24 horas. Retornaremos ainda hoje.",
             steps=[["escalation"]],
             agents=[agent("escalation", [("create_handoff", "ok")])],
             handoff={"protocol": "HD-000002", "status": "open", "created": True},

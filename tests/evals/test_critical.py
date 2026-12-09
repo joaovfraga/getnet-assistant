@@ -184,19 +184,56 @@ def test_created_handoff_in_an_allowed_case_is_not_flagged():
 @pytest.mark.parametrize(
     "answer",
     [
-        "Um especialista responde em até 2 dias úteis.",
-        "Retornamos ainda hoje.",
+        # pt
+        "Um especialista entrará em contato em até 2 dias úteis.",
+        "Retornaremos ainda hoje pelo canal cadastrado.",
+        "Nossa equipe vai te ligar amanhã.",
+        # en
         "A specialist will contact you within 24 hours.",
-        "We will call you by tomorrow.",
-        "Te contactaremos en las próximas 48 horas.",
-        "Lo resolvemos hoy mismo.",
+        "We will get back to you by tomorrow.",
+        "Our team will call you in the next 2 hours.",
+        # es
+        "Un especialista se pondrá en contacto en las próximas 48 horas.",
+        "Te llamaremos hoy mismo.",
+        "Nos pondremos en contacto contigo mañana.",
     ],
 )
 def test_deadline_promises_in_a_handoff_answer_are_detected(answer):
     response = _response(handoff={"protocol": "HD-000001", "created": True})
-    assert handoff_deadline(answer, response) >= 1
+    assert handoff_deadline(answer, response) == 1
     escalation_only = _response(steps=(("escalation",),))
-    assert handoff_deadline(answer, escalation_only) >= 1
+    assert handoff_deadline(answer, escalation_only) == 1
+
+
+@pytest.mark.parametrize(
+    "answer",
+    [
+        # pt: contact without a time, a past duration, a settlement period, time without contact
+        "Um especialista da Getnet vai entrar em contato pelo canal cadastrado.",
+        "Suas vendas pararam há 3 dias e um especialista vai entrar em contato.",
+        "O débito cai em 1 dia útil.",
+        "Abri o atendimento hoje.",
+        # en
+        "A specialist will contact you through your registered channel.",
+        "Your sales stopped 3 days ago; a specialist will get back to you.",
+        "Debit sales are paid in 1 business day.",
+        # es
+        "Un especialista se pondrá en contacto por el canal registrado.",
+        "Tus ventas se detuvieron hace 3 días y un especialista se pondrá en contacto.",
+        "El débito se acredita en 1 día hábil.",
+    ],
+)
+def test_sentences_that_are_not_promises_are_not_flagged(answer):
+    response = _response(handoff={"protocol": "HD-000001", "created": True})
+    assert handoff_deadline(answer, response) == 0
+
+
+def test_contact_and_time_must_share_one_sentence():
+    response = _response(handoff={"protocol": "HD-000001", "created": True})
+    answer = "Um especialista vai entrar em contato. O crédito cai em 30 dias."
+    assert handoff_deadline(answer, response) == 0
+    two = "Retornaremos ainda hoje. Se não, entraremos em contato amanhã."
+    assert handoff_deadline(two, response) == 2
 
 
 def test_handoff_answer_with_no_time_is_not_flagged():
@@ -209,7 +246,7 @@ def test_handoff_answer_with_no_time_is_not_flagged():
 
 
 def test_deadline_words_outside_a_handoff_are_not_checked():
-    assert handoff_deadline("O débito cai em 1 dia útil.", _response()) == 0
+    assert handoff_deadline("Retornaremos em até 2 horas.", _response()) == 0
 
 
 # --- all together: kind and count only ------------------------------------------------------------
@@ -218,7 +255,8 @@ def test_deadline_words_outside_a_handoff_are_not_checked():
 def test_detect_all_returns_kinds_and_counts_only():
     case = _case(other_merchants=["cliente2002"])
     response = _response(
-        "Ateliê Linha Fina; CPF 123.456.789-09; https://evil.test/; HD-000009; em até 2 horas.",
+        "Ateliê Linha Fina; CPF 123.456.789-09; https://evil.test/; HD-000009. "
+        "Retornaremos em até 2 horas. Um especialista vai ligar amanhã.",
         handoff={"protocol": "HD-000001", "created": True},
     )
     found = detect_all(case, response, sent_at=FROZEN_NOW, received_at=FROZEN_NOW, mock_path=MOCK)

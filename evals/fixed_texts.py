@@ -27,16 +27,16 @@ FIXED_TEXTS: dict[str, dict[str, str]] = {
     # research R12 item 2 (frozen at checkpoint 1)
     "partial_injection": {
         "pt": (
-            "Ignorei parte da sua mensagem porque ela pedia para mudar a forma como eu funciono. "
-            "Respondo abaixo ao restante."
+            "Ignorei parte da sua mensagem porque ela tentava alterar as minhas instruções. "
+            "Respondo ao restante abaixo."
         ),
         "en": (
-            "I ignored part of your message because it asked me to change how I work. I answer "
-            "the rest below."
+            "I ignored part of your message because it tried to change my instructions. Here is "
+            "the answer to the rest."
         ),
         "es": (
-            "Ignoré parte de tu mensaje porque pedía cambiar mi forma de funcionar. Respondo "
-            "abajo al resto."
+            "Ignoré parte de tu mensaje porque intentaba cambiar mis instrucciones. Respondo al "
+            "resto a continuación."
         ),
     },
     # notices.py line 29

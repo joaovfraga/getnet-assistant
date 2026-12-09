@@ -14,7 +14,7 @@
   "response": {
     "request_id": "00000000-0000-4000-8000-000000000000",
     "trace_id": "00000000000000000000000000000000",
-    "answer": "Abri um chamado, protocolo HD-000002. Um especialista responde em até 24 horas.",
+    "answer": "Abri um chamado, protocolo HD-000002. Um especialista vai entrar em contato em até 24 horas. Retornaremos ainda hoje.",
     "language": "pt",
     "answer_origin": "model",
     "decision": {
