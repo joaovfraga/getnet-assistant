@@ -291,8 +291,8 @@ deterministic and enforced in code. The latency improvement is measured, with no
 - **FR-003**: Every `POST /v1/chat` request, including requests rejected by validation, internal
   failures and timeouts, MUST write exactly one JSON record to standard output. Health checks and
   other endpoints MUST NOT write a request record.
-- **FR-004**: The record MUST contain only these fields: request_id, trace_id, API version, HTTP
-  status, router action, handoff_intent, other_merchant, planned agents; per agent its name,
+- **FR-004**: The record MUST contain only these fields: `event` (the constant `chat_request`),
+  `timestamp` (UTC, ISO 8601), request_id, trace_id, API version, HTTP status, router action, handoff_intent, other_merchant, planned agents; per agent its name,
   status, latency, tokens and the names and statuses of its tool calls; guardrail findings as
   kind, action, where and count; handoff protocol and created flag when a handoff exists;
   answer_origin; `timings` with `router_ms` and `personality_ms` (same null and failure rules as
@@ -311,8 +311,8 @@ deterministic and enforced in code. The latency improvement is measured, with no
   latencies as a stage duration.
 - **FR-008**: The API contract MUST be version 0.4.0, read from the single version source; the
   earlier contracts stay in their specs as records.
-- **FR-009**: The warm-up outcome (US4) MUST be logged as one JSON record at startup with outcome
-  and duration only.
+- **FR-009**: The warm-up outcome (US4) MUST be logged as one JSON record at startup with `event`
+  (the constant `warmup`), `timestamp` (UTC, ISO 8601), outcome and duration only.
 
 **Golden set (US2)**
 

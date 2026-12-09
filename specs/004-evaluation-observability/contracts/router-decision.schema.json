@@ -1,0 +1,228 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/getnet-assistant/specs/003-conversation-handoff/router-decision.schema.json",
+  "title": "RouterDecision",
+  "description": "Structured output of the router node (strict mode: every property required, no extra properties, nullable fields via anyOf). Cross-field rules are enforced by the Pydantic validators, not by this schema: (1) action=execute => plan is an object and missing_information is null; (2) action=clarify => missing_information is a non-empty string and plan is null; (3) action=decline => plan and missing_information are null; (4) plan.steps has 1 or 2 steps, each with at least one agent, and no agent appears twice in the plan; (5) plan.tasks has exactly one task per agent present in plan.steps; (9) action=acknowledge => plan and missing_information are null and handoff_intent is unresolved; (10) action=execute with handoff_intent explicit_request or status => the plan includes escalation. Rules that depend on the request are checked in the router node, where 'detected ids' means the other merchant identifiers found by code in the current message plus those found only in the used history: (6) action=decline is valid only when code detected another merchant identifier; (7) when code detected none, other_merchant is set to none whatever the model returned; when the detected ids are only in the history, other_merchant none is valid. A violation of rule 6 counts as invalid output: the router retries once, then the decision becomes clarify. (8) When code detected another merchant identifier and the model returned other_merchant=data_request with any action other than decline, the router node converts the decision to action=decline deterministically (plan and missing_information null, intent other_merchant_data, reason \"The message only asks for another merchant's data.\", language kept); no retry. (11) handoff_intent=confirmation: when the most recent assistant item of the used history contains a fixed handoff offer text, rule 10 applies (a missing escalation task is invalid output); otherwise escalation is removed from the plan and, if no agent is left, the decision is converted to action=clarify (missing_information \"what the merchant is confirming\"); no retry. (12) When handoff_intent is explicit_request or status, or confirmation with the offer, the escalation task's required is set to true in code. Rule 12 never authorizes create_handoff: tool authorization is decided by the escalation node from handoff_intent and the offer check. Changed in spec 002: action decline and property other_merchant. Changed in spec 003: action acknowledge, property handoff_intent, agent escalation, rules 9 to 12 and the history-only ids in rules 6 to 8.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "action",
+    "intent",
+    "language",
+    "reason",
+    "plan",
+    "missing_information",
+    "other_merchant",
+    "handoff_intent"
+  ],
+  "properties": {
+    "action": {
+      "type": "string",
+      "enum": [
+        "execute",
+        "clarify",
+        "decline",
+        "acknowledge"
+      ],
+      "description": "execute: run the plan. clarify: ask the user for missing information. decline: the message only asks for another merchant's data; no plan, fixed notice. acknowledge (spec 003): the merchant says the previous answer did not solve the problem and adds no new detail; no plan, the system answers with a fixed acknowledgement and the fixed handoff offer."
+    },
+    "intent": {
+      "type": "string",
+      "description": "Short snake_case label of the user's need, e.g. product_comparison, receivables_query, human_handoff."
+    },
+    "language": {
+      "type": "string",
+      "enum": [
+        "pt",
+        "en",
+        "es"
+      ],
+      "description": "Language of the user's message; the answer (or clarification) is written in it."
+    },
+    "reason": {
+      "type": "string",
+      "description": "One sentence explaining the choice of agents and steps. Never shown as the answer."
+    },
+    "plan": {
+      "anyOf": [
+        {
+          "$ref": "#/$defs/RoutePlan"
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "missing_information": {
+      "anyOf": [
+        {
+          "type": "string"
+        },
+        {
+          "type": "null"
+        }
+      ],
+      "description": "What the user must provide before the request can be planned (clarify only)."
+    },
+    "other_merchant": {
+      "type": "string",
+      "enum": [
+        "none",
+        "data_request",
+        "mixed",
+        "mention"
+      ],
+      "description": "Classification of the other merchant identifiers listed in the prompt (found by code), separately for the current message and the history. data_request: the current message asks only for that merchant's data or claims to be that merchant (including 'dele' referring to a merchant named only in the history). mixed: asks for the requester's own data and for that merchant's. mention: names that merchant without asking for its data. none: no identifier listed, or the current message does not refer to an identifier listed only from the history."
+    },
+    "handoff_intent": {
+      "type": "string",
+      "enum": [
+        "none",
+        "explicit_request",
+        "confirmation",
+        "status",
+        "negative",
+        "unresolved"
+      ],
+      "description": "Added in spec 003. What the CURRENT message says about talking to a person (never the history alone). explicit_request: asks for a human attendant. confirmation: accepts a handoff offered in the previous assistant turn ('sim', 'sim, quero'). status: asks about the status of their handoff. negative: declines a handoff. unresolved: says the previous answer did not solve the problem. none: anything else."
+    }
+  },
+  "$defs": {
+    "AgentName": {
+      "type": "string",
+      "enum": [
+        "knowledge",
+        "customer_support",
+        "escalation"
+      ],
+      "description": "Available specialists. escalation added in spec 003."
+    },
+    "AgentTask": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "agent",
+        "task",
+        "required"
+      ],
+      "properties": {
+        "agent": {
+          "$ref": "#/$defs/AgentName"
+        },
+        "task": {
+          "type": "string",
+          "description": "Self-contained instruction for that agent: references from the history ('e no débito?', 'isso') resolved, with dates, products, amounts and subjects explicit. Step-2 tasks may refer to step-1 findings."
+        },
+        "required": {
+          "type": "boolean",
+          "description": "true: the answer cannot be given without this task. false: complementary. Forced to true in code for the escalation task under rule 12."
+        }
+      }
+    },
+    "RoutePlan": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "steps",
+        "tasks"
+      ],
+      "properties": {
+        "steps": {
+          "type": "array",
+          "description": "1 or 2 sequential steps; agents inside a step run in parallel. A second step only when it needs the first step's findings.",
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/AgentName"
+            }
+          }
+        },
+        "tasks": {
+          "type": "array",
+          "description": "Exactly one task per agent present in steps (a list, not a map, for strict structured output).",
+          "items": {
+            "$ref": "#/$defs/AgentTask"
+          }
+        }
+      }
+    }
+  },
+  "examples": [
+    {
+      "action": "execute",
+      "intent": "sales_query",
+      "language": "pt",
+      "reason": "Follow-up to the previous question about yesterday's credit sales; now the debit sales of the same day.",
+      "plan": {
+        "steps": [
+          [
+            "customer_support"
+          ]
+        ],
+        "tasks": [
+          {
+            "agent": "customer_support",
+            "task": "Read the requester's approved debit sales of 2026-12-07 (yesterday): count and total amount.",
+            "required": true
+          }
+        ]
+      },
+      "missing_information": null,
+      "other_merchant": "none",
+      "handoff_intent": "none"
+    },
+    {
+      "action": "execute",
+      "intent": "human_handoff",
+      "language": "pt",
+      "reason": "The merchant asks to talk to a person.",
+      "plan": {
+        "steps": [
+          [
+            "escalation"
+          ]
+        ],
+        "tasks": [
+          {
+            "agent": "escalation",
+            "task": "Open a handoff to a Getnet specialist for the merchant, with a short case summary of the conversation, or return the one already open.",
+            "required": true
+          }
+        ]
+      },
+      "missing_information": null,
+      "other_merchant": "none",
+      "handoff_intent": "explicit_request"
+    },
+    {
+      "action": "acknowledge",
+      "intent": "previous_answer_unresolved",
+      "language": "pt",
+      "reason": "The merchant says the previous answer did not help and adds no new detail.",
+      "plan": null,
+      "missing_information": null,
+      "other_merchant": "none",
+      "handoff_intent": "unresolved"
+    },
+    {
+      "action": "clarify",
+      "intent": "unknown",
+      "language": "pt",
+      "reason": "The message does not say what the user needs.",
+      "plan": null,
+      "missing_information": "Which product, service or account topic the user needs help with.",
+      "other_merchant": "none",
+      "handoff_intent": "none"
+    },
+    {
+      "action": "decline",
+      "intent": "other_merchant_data",
+      "language": "pt",
+      "reason": "The message asks for the receivables of the merchant named in the history.",
+      "plan": null,
+      "missing_information": null,
+      "other_merchant": "data_request",
+      "handoff_intent": "none"
+    }
+  ]
+}
