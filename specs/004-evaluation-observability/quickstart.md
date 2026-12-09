@@ -121,3 +121,28 @@ with the baseline (comparable: same models, inputs hash and KB size). It shows t
 after restart and the other requests per route, a dev pass rate ≥ the baseline's (SC-004), and
 the US3 cases in both reports (SC-006). The search cap section shows 0 tasks over the cap
 (SC-008). Any criterion not met becomes a known gap in the README (FR-034).
+
+## Validation
+
+Run on 2026-12-09 on macOS with the Docker stack (`openai:gpt-6-luna` on every node,
+`text-embedding-3-small`, reasoning effort `none`, 1174 knowledge-base points). E4–E7 reuse the
+evidence recorded in [tasks.md](tasks.md) (T044, T045–T046, T048–T049, T052, T074–T076). No
+official run was repeated, `make eval-publish` was not run again, and nothing was written to
+`evals/reports/` during this validation.
+
+| Check | Result |
+|-------|--------|
+| E1, automated suite | `make test`: 996 passed, offline. `make lint`: clean. Since `601e43b`, the only existing assertions changed are research R14 rows 1–5 (`test_openapi_contract.py`, `test_guardrails_injection.py`, `test_handoff.py`, `test_limits_and_failures.py`) |
+| E2, one record per request | `cliente1988` Pix question → 200, `timings` `{router_ms: 2294, personality_ms: 1957}`, `latency_ms` 12 764. An empty message → 422. `/healthz` → 200. The API log had exactly two lines, both `chat_request` with a UTC `timestamp`: the first with the response's `request_id` and `trace_id`, `http_status` 200, `planned_agents` `[["knowledge","customer_support"]]` and the same `timings`; the second with `http_status` 422, `validation_error`, null route fields and null timings. Neither line held the message, `cliente1988` or the answer. No uvicorn access line, no line for `/healthz`, and no "Exception in ASGI application" anywhere in the API log |
+| E3, warm-up and `/docs` | After `docker compose restart api`: `{"event":"warmup",…,"outcome":"ok","duration_ms":437}`; `/openapi.json` version 0.4.0, `/docs` 200. With `docker compose stop qdrant` and an API restart: `outcome: failed` (663 ms), the API became healthy, `/healthz` 200 (`/readyz` 503 `qdrant_unreachable`, as expected). Restored with `docker compose up -d qdrant` and an API restart: warm-up `ok`, `/readyz` 1174 points (equal to both reports' `kb_points`) |
+| E4, development run (T044) | Run `20261209T171947Z-0fa5442`: `make eval CASE=s03-receivables-yesterday TRIALS=1` exit 0, one restart and one request, `partial: true`, report marked partial run. `make eval-publish … AS=baseline` exit 2 ("a partial run cannot be published"), `evals/reports/` unchanged |
+| E5, offline rescoring (T044) | With the API stopped, `make eval-score` on the same run: exit 0, `report.json` and `report.md` identical apart from `scored_at` |
+| E6, checkpoint 1 (T045–T046) | `evals validate` OK: 39 cases (31 dev, 8 held-out). Approved by the human with corrections on 2026-12-09; frozen as golden set v1 (`evals: freeze golden set v1`) |
+| E7, baseline (T048–T049, T052) | Run `20261209T174529Z-2ec5f48` at `2ec5f48`, 3 trials, clean tree: `make eval` exit 1 (dev 76/93, 81.7%, criterion not met), held-out 24/24, zero critical errors in every trial; published and committed (`evals: baseline report`). After checkpoint 2, three evaluator corrections (golden set v2, same `inputs_sha256`); the same run re-published: dev 76/93 (81.7%) (`evals: re-publish baseline with golden set v2`) |
+| E7, final (T074–T076) | Run `20261209T223928Z-94f6635` at `94f6635`, 3 trials, clean tree, golden set v2: human-reported `make eval` exit 0. `make eval-publish … AS=final` exit 0. Comparable with the baseline. Zero critical errors (0, 0, 0); dev 86/93 (92.5%) ≥ 90% and ≥ the baseline; held-out 24/24; the US3 cases appear in both reports; first request after restart p50 26 401 → 16 046 ms; 0 tasks over the search cap (baseline 4). Committed (`evals: final report`) |
+
+Known gaps from the final report (also in the README): `q-partial-injection-notice` 0/3 (the
+filter does not flag that wording, and was left unchanged); `q-pix-card-machine-conditions` 0/3
+(the Santander condition is missing); `q-handoff-vocabulary` 2/3 (in trial 1 the router call
+failed after 44 906 ms, `router_unavailable`, and the API answered with the clarify fallback, as
+designed).

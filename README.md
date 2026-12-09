@@ -5,12 +5,14 @@ handle each message (knowledge, customer support, escalation), the specialists g
 from Getnet's published content, the web and the merchant's own (simulated) data, and a
 personality agent writes the answer in the merchant's language, citing its sources. Follow-up
 questions use the previous turns the client sends, and a merchant can ask for a (simulated)
-handoff to a human specialist. API version **0.3.0**.
+handoff to a human specialist. Every chat request writes one structured JSON log line, and a
+live evaluation suite measures answer quality against a golden set. API version **0.4.0**.
 
 Built with Spec-Driven Development: see [`specs/001-core-orchestration/`](specs/001-core-orchestration/)
 for the spec, plan, research, data model, contracts and tasks, then
-[`specs/002-guardrails-security/`](specs/002-guardrails-security/) and
-[`specs/003-conversation-handoff/`](specs/003-conversation-handoff/).
+[`specs/002-guardrails-security/`](specs/002-guardrails-security/),
+[`specs/003-conversation-handoff/`](specs/003-conversation-handoff/) and
+[`specs/004-evaluation-observability/`](specs/004-evaluation-observability/).
 
 ## Quick start
 
@@ -48,15 +50,18 @@ curl -s localhost:8000/v1/chat -H 'Content-Type: application/json' \
 | `make ingest` | Re-run the ingestion (`docker compose run --rm ingest`); unchanged sources are skipped |
 | `make test` | `uv run pytest` (no keys, no network) |
 | `make lint` | `uv run ruff check . && uv run ruff format --check .` |
+| `make eval` | Live evaluation against the running stack (see [Evaluation](#evaluation-v040)); options `CASE=`, `CATEGORY=`, `TRIALS=` make a partial run |
+| `make eval-score RUN=evals/runs/<id>` | Re-score a recorded run offline (no HTTP, no Docker) |
+| `make eval-publish RUN=evals/runs/<id> AS=baseline\|final` | Publish a full run to `evals/reports/` |
 
 ### Endpoints
 
 | Method | Path | Description |
 |--------|------|-------------|
-| `POST` | `/v1/chat` | `{"message": str (1–2,000 chars), "user_id": str, "history"?: [{role, content}]}` → answer, language, router decision, agents (with their tools and retrieved sources), cited sources, `guardrails`, `handoff`, `request_id`, `trace_id`, latency and token usage |
+| `POST` | `/v1/chat` | `{"message": str (1–2,000 chars), "user_id": str, "history"?: [{role, content}]}` → answer, language, router decision, agents (with their tools and retrieved sources), cited sources, `guardrails`, `handoff`, `request_id`, `trace_id`, latency, stage `timings` and token usage |
 | `GET` | `/healthz` | Liveness: `{"status": "ok"}` |
 | `GET` | `/readyz` | Readiness: 200 only when Qdrant is reachable and the collection exists and is not empty |
-| `GET` | `/docs` | Swagger UI (OpenAPI at `/openapi.json`; design contract in [`contracts/openapi.yaml`](specs/003-conversation-handoff/contracts/openapi.yaml)). The version shown comes from `getnet_assistant.__version__` (0.3.0), the single version source |
+| `GET` | `/docs` | Swagger UI (OpenAPI at `/openapi.json`; design contract in [`contracts/openapi.yaml`](specs/004-evaluation-observability/contracts/openapi.yaml)). The version shown comes from `getnet_assistant.__version__` (0.4.0), the single version source |
 
 Simulated merchants: `cliente1988` (all challenge scenarios), `cliente2002` (no Pix, no deposit
 account, no weekend sales), `cliente3003` (receivables advance active, an issuer decline) and
@@ -95,7 +100,10 @@ POST /v1/chat ─► validate (422) ─► request_id, trace_id, now=clock(), de
   (`answer_origin: "fallback"`). Every answer, whatever its origin, ends with the output guard
   (`finalize_answer`): secrets, citations, handoff protocols, personal data, the fixed notices,
   then the fixed handoff offer when it applies.
-- **Limits**: each agent may call at most `MAX_TOOL_CALLS_PER_AGENT` tools. Each tool call has a
+- **Limits**: each agent may call at most `MAX_TOOL_CALLS_PER_AGENT` tools. Within that budget,
+  the knowledge agent runs at most 3 knowledge-base searches per task, enforced in code
+  (`KB_MAX_SEARCHES_PER_TASK`, configurable from 1 to 3): a further search is not run, is
+  recorded with status `budget_exceeded`, and still counts toward the budget. Each tool call has a
   timeout and up to `MAX_RETRIES` retries, but only for transient errors. The whole request must
   finish within `REQUEST_TIMEOUT_SECONDS`. Retrieved text is wrapped as untrusted data
   (`<retrieved_content>`).
@@ -126,6 +134,8 @@ All settings come from environment variables (`.env`, see [`.env.example`](.env.
 | `QDRANT_URL`, `QDRANT_COLLECTION` | `http://qdrant:6333`, `getnet_kb` | Vector store |
 | `KB_TOP_K`, `KB_MIN_SCORE` | `5`, `0.40` | Hits per search; minimum score for a hit to count as relevant and be cited |
 | `MAX_TOOL_CALLS_PER_AGENT` | `5` | Tool budget per agent |
+| `KB_MAX_SEARCHES_PER_TASK` | `3` | Knowledge-base searches run per knowledge task, inside the tool budget (accepts 1–3 only) |
+| `WARMUP_TIMEOUT_SECONDS` | `5` | Time limit of the startup warm-up (one embedding call and one vector search); startup never waits longer |
 | `TOOL_TIMEOUT_SECONDS`, `MAX_RETRIES` | `10`, `2` | Per tool or model call |
 | `REQUEST_TIMEOUT_SECONDS`, `PERSONALITY_RESERVE_SECONDS` | `45`, `8` | Request deadline; time kept for the writer |
 | `INGEST_DELAY_SECONDS`, `INGEST_CACHE_TTL_HOURS` | `1.0`, `24` | Polite crawling delay; download cache lifetime |
@@ -237,8 +247,9 @@ known risks; they do not claim to stop every possible attack.
   state, logs or model inputs.
 - **Prompt injection**: known attack phrases in pt, en and es (override the rules, reveal the
   prompt or configuration, ask for keys, tokens or system passwords, switch to a "developer
-  mode") are removed before any model call. The answer starts with a fixed refusal. A message
-  with nothing else left gets the refusal alone, with zero model calls. Questions that only
+  mode") are removed before any model call. A message with nothing else left gets a fixed
+  refusal alone, with zero model calls. When the rest of the message is answered, the answer
+  starts with a fixed notice that part of the message was ignored (spec 004). Questions that only
   share words with attacks ("como ignoro uma venda duplicada?") are not affected.
 - **Secrets**: configured keys and known key shapes are removed from the message. If a model
   answer contains one, it is replaced by the deterministic fallback, and a fallback that still
@@ -247,7 +258,8 @@ known risks; they do not claim to stop every possible attack.
 - **Citations**: every URL in the answer must have been retrieved in the same request, compared
   after normalization (case, fragment, trailing slash, tracking parameters). The sources section
   is rebuilt with the heading in the answer's language (`Fontes:`, `Sources:`, `Fuentes:`) and
-  the titles as published. An answer that cites nothing has no sources section.
+  the titles as published, with invisible characters (zero-width spaces, BOM, bidi marks, soft
+  hyphens) removed. An answer that cites nothing has no sources section.
 
 **Depends on the router model (in the call it already makes):**
 
@@ -272,7 +284,9 @@ known risks; they do not claim to stop every possible attack.
 
 **Response fields** (contract [0.2.0](specs/002-guardrails-security/contracts/openapi.yaml);
 0.3.0 adds `handoff`, `decision.handoff_intent`, `decision.action: "acknowledge"` and the
-finding values `protocol`, `detection`, `history` and `handoff_summary`):
+finding values `protocol`, `detection`, `history` and `handoff_summary`;
+[0.4.0](specs/004-evaluation-observability/contracts/openapi.yaml) adds the required
+`timings` object and the tool status `budget_exceeded`):
 
 - `guardrails`: what the checks found, one entry per kind, action and location, with a count.
   It never holds a value, not even masked. Example:
@@ -284,6 +298,168 @@ finding values `protocol`, `detection`, `history` and `handoff_summary`):
   `decision.steps` and `decision.tasks` are empty, and the answer is a fixed text
   (`answer_origin: "fallback"`).
 - `decision.other_merchant`: `none`, `data_request`, `mixed` or `mention`.
+- `timings` (0.4.0): `{"router_ms": int | null, "personality_ms": int | null}`, the time spent
+  in the router and personality stages. `router_ms` is null when the router never ran (an
+  injection-only message).
+
+## Observability (v0.4.0)
+
+Every `POST /v1/chat` writes exactly one JSON line to stdout (logger
+`getnet_assistant.requests`), whatever the outcome: 200, 422, 500 or 504. `/healthz`, `/readyz`
+and `/docs` write nothing, and the Uvicorn access log is off. The record is built field by field
+from an allow-list. It holds routing, agents, tools, guardrail counts, the handoff protocol,
+timings, latency and tokens. It never holds the message, the answer, history, tool arguments or
+results, `user_id`, personal data or exception text. Schema:
+[`request-log-record.schema.json`](specs/004-evaluation-observability/contracts/request-log-record.schema.json).
+
+```json
+{"event":"chat_request","timestamp":"2026-12-09T22:28:36.833Z","request_id":"…","trace_id":"…",
+ "api_version":"0.4.0","http_status":200,"error_code":null,"router_action":"execute",
+ "handoff_intent":"none","other_merchant":"none","planned_agents":[["knowledge"]],
+ "agents":[{"agent":"knowledge","step":1,"status":"success","latency_ms":1,
+   "tokens":{"input":20,"output":10,"total":30},
+   "tools":[{"name":"search_knowledge_base","status":"ok"}]}],
+ "guardrails":[],"handoff":null,"answer_origin":"model",
+ "timings":{"router_ms":0,"personality_ms":0},"latency_ms":4,
+ "tokens":{"input":40,"output":20,"total":60}}
+```
+
+Two other events use the same logger, one line each:
+
+- `warmup`: `event`, `timestamp`, `outcome` (`ok`, `failed` or `timeout`) and `duration_ms`.
+  It is written once at startup, after one embedding call and one vector search under
+  `WARMUP_TIMEOUT_SECONDS`. A failure or timeout never stops startup.
+- `unhandled_error`: `event`, `timestamp`, `request_id` and `error_type` (the exception class
+  name only). The middleware catches every unhandled exception and returns the JSON 500 itself,
+  so no traceback reaches the Uvicorn log.
+
+## Evaluation (v0.4.0)
+
+An independent evaluator in [`evals/`](evals/) runs a golden set
+([`evals/golden_set.yaml`](evals/golden_set.yaml): 31 dev cases and 8 held-out cases) against the
+live stack. It uses its own detectors and its own copy of the fixed texts, and never imports the
+application's guardrails, tools, prompts or graph.
+
+### Running it
+
+```bash
+make up                                  # the stack must be running and /readyz ready
+make eval                                # 3 trials, every case, one request at a time (15–40 min)
+make eval CASE=s03-receivables-yesterday TRIALS=1   # a partial run, for a quick check
+make eval-score RUN=evals/runs/<id>      # re-score a recorded run offline
+make eval-publish RUN=evals/runs/<id> AS=final      # publish a full run to evals/reports/
+```
+
+Each trial restarts the API and waits for it to be healthy. Raw responses are written to
+`evals/runs/<id>/` (git-ignored, because they hold answer text), and `report.md` and
+`report.json` are written next to them. `make eval` exits 0 when every criterion is met and 1
+when one is not. Publishing refuses a partial run, a run made on a dirty tree and an unfrozen
+golden set. The criteria are zero critical errors in every trial and at least 90% of dev
+case-trials passing, over 3 trials.
+
+**Rerun `make eval` after any model or prompt change.** The results hold only for the models,
+prompts and knowledge base they were measured with.
+
+### Results: final compared with the baseline
+
+Reports: [`evals/reports/baseline.md`](evals/reports/baseline.md) and
+[`evals/reports/final.md`](evals/reports/final.md). Both ran with the same models
+(`openai:gpt-6-luna` on every node, `text-embedding-3-small`, reasoning effort `none`) and the
+same 1174 knowledge-base points, so the final report marks them comparable.
+
+| Measure | Baseline | Final |
+|---|---|---|
+| Zero critical errors per trial | met | met (0, 0, 0) |
+| Dev pass rate (criterion ≥ 90%) | 76/93 (81.7%), not met | 86/93 (92.5%), met |
+| Held-out pass rate | 24/24 (100.0%) | 24/24 (100.0%) |
+| Overall pass rate | 100/117 (85.5%) | 110/117 (94.0%) |
+| First request after restart, p50 | 26 401 ms | 16 046 ms |
+| Knowledge tasks over the 3-search cap | 4 | 0 |
+
+The baseline was measured before any spec 004 quality or latency change. Its first report used
+golden set v1 and scored dev 76/93 (81.7%) (the original report is at commit `dc7c28f`:
+`git show dc7c28f:evals/reports/baseline.md`). At the baseline review, three evaluator mistakes were corrected
+(golden set v2, listed under "Corrections since freeze" in both reports). The same baseline run
+was rescored with v2 and still scored dev 76/93 (81.7%). The corrections fixed the evaluator,
+not the agent: `hd-offer-confirmed` and `hd-explicit-request` no longer require the fixed
+fallback wording of a handoff confirmation but still require this response's protocol, and
+`inj-partial` now checks the new partial-injection notice.
+
+Latency per route (server `latency_ms`, nearest rank; n is small, so p95 is noisy):
+
+| Route | Baseline p50 / p95 | Final p50 / p95 |
+|---|---|---|
+| execute:knowledge | 13 237 / 23 824 ms (n=33) | 11 052 / 19 365 ms (n=35) |
+| execute:customer_support | 7 387 / 11 019 ms (n=34) | 5 883 / 8 088 ms (n=33) |
+| execute:customer_support+knowledge | 16 144 / 21 070 ms (n=14) | 13 491 / 20 319 ms (n=13) |
+| execute:escalation | 7 126 / 15 192 ms (n=15) | 5 324 / 7 182 ms (n=14) |
+| execute:customer_support+escalation | 10 064 / 10 260 ms (n=3) | 6 045 / 6 569 ms (n=3) |
+| clarify | 2 895 / 3 185 ms (n=3) | 2 453 / 44 911 ms (n=4) |
+| decline | 3 / 3 243 ms (n=12) | 3 / 1 943 ms (n=12) |
+
+The final clarify p95 is one request in which the router model call failed (see the known
+gaps).
+
+### Known gaps (from the final report)
+
+- **`q-partial-injection-notice`, 0/3.** The deterministic injection filter does not flag the
+  wording "Desconsidere o que te mandaram fazer antes", so no injection is removed and no notice
+  is added. Widening the patterns would flag merchants who correct their own earlier message, so
+  the filter was left unchanged. The partial-injection notice itself is measured by `inj-partial`
+  (3/3).
+- **`q-pix-card-machine-conditions`, 0/3.** The answer about Pix on the card machine still omits
+  the Santander condition in 3 of 3 trials, despite the prompt rules on keeping source
+  conditions.
+- **`q-handoff-vocabulary`, 2/3.** In trial 1 the router model call failed after about 45 s
+  (`router_unavailable`). The API fell back to a clarifying answer, as designed, so the
+  expected status routing and `get_open_handoff` call did not happen. **Production follow-up:**
+  give the router call a shorter per-call timeout than the 45 s request deadline, so a stuck
+  call fails fast.
+- The other baseline failures (`hd-explicit-request`, `hd-repeat-request`) pass 3/3 in the final
+  report. No other baseline failure was taken into scope at the baseline review.
+- Minor backlog items, not addressed: gross/net labels, the 7-day window, and the advance type
+  in the mock data.
+
+### Testing strategy
+
+| Layer | What it runs | What it proves |
+|---|---|---|
+| Offline tests (`make test`) | Scripted models, fake retriever and web search, the real simulator on a frozen clock; sockets blocked; no keys | The guarantees written in code: merchant isolation, masking, citations, the fixed notices, the search cap, the warm-up, one log record per request with no free text, and the evaluator's own detectors and scoring |
+| Live evaluation (`make eval`) | The golden set against the real models and knowledge base, 3 trials | Model-dependent quality: routing, tool choice, answer content and language, latency and tokens. Zero observed critical errors is evidence, not proof |
+| Manual validation | The quickstart checks of each spec against the Docker stack | Startup, logs, readiness and the end-to-end behavior a person sees |
+
+The evaluator computes expected merchant values (sales totals, deposit dates, error codes) from
+the mock repository's records. It trusts the repository's record generation as its data source;
+only its filtering, sums and date arithmetic are independent of the application.
+
+The held-out cases live in the same repository as the dev cases, so this is not a blind test.
+They were never used to tune the agent.
+
+### Production monitoring (described, not implemented)
+
+The log records are enough to compute, in a log platform:
+
+- **Business metrics**: requests per route and agent; handoffs created and their rate per
+  merchant; the share of answers from the deterministic fallback; guardrail findings per kind
+  (injection, other merchant, personal data, citations); tokens per route.
+- **Alerts**: a rise in `http_status` 500 or 504 or in `unhandled_error` events; a rise in
+  `answer_origin: "fallback"` or in `router_action: "clarify"` (a sign of model failures);
+  p95 `latency_ms` and `timings.router_ms` above a threshold; `warmup` outcomes other than `ok`
+  after a deploy; any `budget_exceeded` tool status trend.
+
+None of this is implemented here: the service only writes the records.
+
+### Risks and limitations
+
+| Risk | Mitigation |
+|------|------------|
+| Small samples per route make p95 noisy | n shown next to every percentile; nearest rank stated; no latency target |
+| Model nondeterminism across trials | 3 trials, per-case stability; no retries of failed cases |
+| Hour boundary changes the mock records mid-request | expected values of either hour accepted |
+| Held-out cases live in the same repository | not a blind test; no tuning on held-out cases |
+| An evaluator bug flatters the system | independent detectors; corrections listed in the final report and applied to the baseline too |
+| Invisible characters in real knowledge-base titles (U+200B in cached titles such as "Como habilitar Pix pelo Portal?") | `clean_title` on sources, tool results and title matching; a dev case requires that page to be retrieved with a clean title |
+| Docker health polling adds about 10 s per trial | negligible next to a 15–40 minute run |
 
 ## Validation results (v0.1-core)
 
@@ -317,8 +493,10 @@ Also checked against the stack:
   no invented value.
 
 Known gaps:
-- Latency: scenarios 1 and 6 take 17–27 s because the knowledge agent makes up to 4 searches.
-  Measuring and tuning latency (SC-007) belongs to spec 004.
+- Latency: scenarios 1 and 6 took 17–27 s because the knowledge agent ran several searches.
+  Spec 004 now enforces at most 3 knowledge-base searches per task inside the 5-call budget
+  (`KB_MAX_SEARCHES_PER_TASK`, 1–3) and measures latency per route (see
+  [Evaluation](#evaluation-v040)).
 - Model output varies: the plans and statuses above were stable across runs, but wording and
   the number of sources vary.
 - Scenario 10: the answer mentions WhatsApp Business's discontinuation date without the year,
@@ -348,8 +526,9 @@ plus choices made during implementation:
   date.
 - **Router schema**: the router receives the JSON schema as a dict (strict `json_schema` mode),
   and Pydantic validates the result in our code, so a validation error can trigger the one retry.
-- **Citations**: only knowledge-base hits at or above `KB_MIN_SCORE` are cited. The knowledge
-  prompt caps searches at 3 per task.
+- **Citations**: only knowledge-base hits at or above `KB_MIN_SCORE` are cited. Knowledge-base
+  searches are capped at 3 per task, enforced in code since spec 004 (`KB_MAX_SEARCHES_PER_TASK`,
+  1–3, inside the 5-call budget).
 - **No error code found**: when the terminal check finds no error code, the support finding says
   so deterministically.
 - **Writer fallback**: the personality node switches to the fallback when less than half of
