@@ -333,7 +333,17 @@ def _final(
 
 
 async def personality_node(state: GraphState, runtime) -> dict:
+    """Spec 004 (research R4): the whole node (model call, fixed texts and `finalize_answer`) is
+    the personality stage."""
     ctx: RunContext = runtime.context
+    ctx.stages.start("personality")
+    try:
+        return await _write(state, ctx)
+    finally:
+        ctx.stages.stop("personality")
+
+
+async def _write(state: GraphState, ctx: RunContext) -> dict:
     decision: RouterDecision = state["decision"]
     findings = list(state.get("findings") or [])
     language: Language = decision.language

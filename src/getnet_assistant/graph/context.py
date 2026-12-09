@@ -5,6 +5,9 @@ state, so snapshots and future traces never hold them (FR-012c).
 
 Spec 003: the used history items (the last 6) live here too, read only by `input_guard`, and the
 process-wide handoff store is passed through it to the escalation tools.
+
+Spec 004 (research R4): `stages` records the router and personality stage times. It is the only
+mutable member, it lives for one request, and it survives a cancelled node (state updates do not).
 """
 
 from __future__ import annotations
@@ -16,6 +19,7 @@ from typing import TYPE_CHECKING, Any
 
 from getnet_assistant.backend.handoffs import HandoffStore, InMemoryHandoffStore
 from getnet_assistant.guardrails.pii import SensitiveValues
+from getnet_assistant.observability import StageClock
 
 if TYPE_CHECKING:
     from getnet_assistant.api.models import HistoryItem
@@ -39,3 +43,4 @@ class RunContext:
     sensitive: SensitiveValues = field(default_factory=SensitiveValues)
     raw_history: tuple[HistoryItem, ...] = ()  # only the last 6 items; read only by input_guard
     handoffs: HandoffStore = field(default_factory=InMemoryHandoffStore)
+    stages: StageClock = field(default_factory=StageClock)

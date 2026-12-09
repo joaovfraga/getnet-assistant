@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 import uuid
 from collections.abc import Callable, Mapping
 from contextlib import asynccontextmanager
@@ -12,7 +13,13 @@ from typing import Any
 from fastapi import FastAPI, Request
 
 from getnet_assistant import __version__
-from getnet_assistant.api.errors import REQUEST_ID_HEADER, register_error_handlers
+from getnet_assistant.api.errors import (
+    INTERNAL_MESSAGE,
+    REQUEST_ID_HEADER,
+    error_response,
+    log_unhandled,
+    register_error_handlers,
+)
 from getnet_assistant.api.routes import router
 from getnet_assistant.backend.handoffs import HandoffStore, InMemoryHandoffStore
 from getnet_assistant.backend.json_repository import JsonMerchantRepository
@@ -21,9 +28,13 @@ from getnet_assistant.clock import SAO_PAULO
 from getnet_assistant.clock import now as clock_now
 from getnet_assistant.config import Settings, get_settings
 from getnet_assistant.graph.builder import compiled_graph
+from getnet_assistant.observability import RequestFacts, configure_logging, emit_request
 from getnet_assistant.tools.web import TavilyWebSearch
 
 NODES = ("router", "knowledge", "customer_support", "escalation", "personality")
+CHAT_PATH = "/v1/chat"
+# Research R1: the only codes errors.py writes for these statuses
+ERROR_CODES = {422: "validation_error", 500: "internal_error", 504: "request_timeout"}
 
 
 @dataclass
@@ -131,16 +142,52 @@ def create_app(deps: AppDeps | None = None, *, handoffs: HandoffStore | None = N
         deps.handoffs = store
         app.state.deps = deps
 
+    configure_logging()
+
     @app.middleware("http")
-    async def request_id_middleware(request: Request, call_next):
-        request.state.request_id = str(uuid.uuid4())
-        response = await call_next(request)
-        response.headers[REQUEST_ID_HEADER] = request.state.request_id
-        return response
+    async def request_middleware(request: Request, call_next):
+        """Request id, the unhandled-exception catch and the request record (research R1).
+
+        Every exception from the routes is caught here: one `unhandled_error` event (type only)
+        and the JSON 500 built here, so nothing reaches Starlette's error middleware or
+        Uvicorn's traceback log. For `POST /v1/chat` exactly one `chat_request` record is written.
+        """
+        t0 = time.perf_counter()
+        request_id = str(uuid.uuid4())
+        request.state.request_id = request_id
+        status = 500
+        try:
+            try:
+                response = await call_next(request)
+            except Exception as exc:
+                log_unhandled(request_id, exc)
+                response = error_response(request_id, 500, "internal_error", INTERNAL_MESSAGE)
+            response.headers[REQUEST_ID_HEADER] = request_id
+            status = response.status_code
+            return response
+        finally:
+            if request.method == "POST" and request.url.path == CHAT_PATH:
+                _log_request(request, request_id, status, t0)
 
     register_error_handlers(app)
     app.include_router(router)
     return app
+
+
+def _log_request(request: Request, request_id: str, status: int, t0: float) -> None:
+    """The request's single record. Facts exist only for a 200 or a 504 (set by the route)."""
+    try:
+        facts = getattr(request.state, "log_facts", None) if status in (200, 504) else None
+        if not isinstance(facts, RequestFacts):
+            facts = RequestFacts(request_id=request_id)
+        emit_request(
+            facts,
+            http_status=status,
+            error_code=ERROR_CODES.get(status),
+            latency_ms=int((time.perf_counter() - t0) * 1000),
+        )
+    except Exception:  # logging never changes the response
+        pass
 
 
 def __getattr__(name: str):  # `uvicorn getnet_assistant.api.app:app`

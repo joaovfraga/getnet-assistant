@@ -30,6 +30,7 @@ from getnet_assistant.api.models import (
 )
 from getnet_assistant.graph.context import RunContext
 from getnet_assistant.guardrails.pii import SensitiveValues
+from getnet_assistant.observability import facts_for_timeout, facts_from_response
 
 router = APIRouter()
 
@@ -124,6 +125,12 @@ async def chat(body: ChatRequest, request: Request) -> JSONResponse:
         state["answer_origin"] = origin
         state["cited_sources"] = cited
         state["guardrails"] = list(state.get("guardrails") or []) + found
+    # Spec 004 (research R4): measured after the graph ended, failed or timed out. The route's
+    # fallback writer above is not the personality stage.
+    timings = StageTimings(
+        router_ms=context.stages.elapsed_ms("router"),
+        personality_ms=context.stages.elapsed_ms("personality"),
+    )
     latency_ms = int((time.perf_counter() - started) * 1000)
     try:
         response = build_chat_response(
@@ -133,15 +140,20 @@ async def chat(body: ChatRequest, request: Request) -> JSONResponse:
             latency_ms,
             sensitive=context.sensitive,
             settings=settings,
-            timings=StageTimings(router_ms=None, personality_ms=None),
+            timings=timings,
         )
     except ValueError:
         if isinstance(failure, TimeoutError):
+            # The middleware writes the request record (research R1, R3)
+            request.state.log_facts = facts_for_timeout(
+                request_id=request_id, decision=state.get("decision"), timings=timings
+            )
             return error_response(request_id, 504, "request_timeout", TIMEOUT_MESSAGE)
         if failure is not None:
             # The original message may hold request data: only its type goes on (FR-012)
             raise InternalFailure(type(failure).__name__) from None
         raise
+    request.state.log_facts = facts_from_response(response)
     return JSONResponse(
         content=response.model_dump(mode="json"), headers={REQUEST_ID_HEADER: request_id}
     )

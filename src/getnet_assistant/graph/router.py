@@ -227,7 +227,16 @@ def router_input(state: GraphState) -> str:
 
 
 async def router_node(state: GraphState, runtime) -> dict:
+    """Spec 004 (research R4): the whole node is the router stage, its clarify fallback too."""
     ctx: RunContext = runtime.context
+    ctx.stages.start("router")
+    try:
+        return await _route(state, ctx)
+    finally:
+        ctx.stages.stop("router")
+
+
+async def _route(state: GraphState, ctx: RunContext) -> dict:
     message = state["message"]
     other_ids = list(state.get("other_merchant_ids") or [])
     history_ids = list(state.get("history_other_merchant_ids") or [])

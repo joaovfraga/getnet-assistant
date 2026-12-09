@@ -1,12 +1,12 @@
 """JSON error responses (FR-003): 422 validation_error, 500 internal_error, 504 request_timeout.
 
-Every response carries `request_id`, also in the `X-Request-ID` header. Logged text goes through
-the shared masking (spec 002 FR-012, FR-015) and never includes exception messages.
+Every response carries `request_id`, also in the `X-Request-ID` header. Spec 004: an unhandled
+error is logged as one JSON `unhandled_error` event with the exception type only, never its
+message or traceback (research R1, R2).
 """
 
 from __future__ import annotations
 
-import logging
 import uuid
 
 from fastapi import FastAPI, Request
@@ -15,9 +15,7 @@ from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from getnet_assistant.api.models import ErrorBody, ErrorDetail, ErrorResponse
-from getnet_assistant.guardrails.pii import mask_text
-
-logger = logging.getLogger("getnet_assistant.api")
+from getnet_assistant.observability import emit_event
 
 REQUEST_ID_HEADER = "X-Request-ID"
 INTERNAL_MESSAGE = "An unexpected error occurred. Please try again."
@@ -31,10 +29,6 @@ class InternalFailure(Exception):
     def __init__(self, kind: str) -> None:
         super().__init__(kind)
         self.kind = kind
-
-
-def log_error(message: str) -> None:
-    logger.error("%s", mask_text(message)[0])
 
 
 def request_id_of(request: Request) -> str:
@@ -96,10 +90,20 @@ async def http_handler(request: Request, exc: StarletteHTTPException) -> JSONRes
     )
 
 
+def error_type(exc: BaseException) -> str:
+    """The exception class name only (an `InternalFailure` carries the original one)."""
+    return exc.kind if isinstance(exc, InternalFailure) else type(exc).__name__
+
+
+def log_unhandled(request_id: str, exc: BaseException) -> None:
+    """Spec 004 (research R1, R2): one JSON `unhandled_error` event, type only. Never raises."""
+    emit_event("unhandled_error", request_id=request_id, error_type=error_type(exc))
+
+
 async def unhandled_handler(request: Request, exc: Exception) -> JSONResponse:
+    """A last resort only: the HTTP middleware catches every exception from the routes."""
     request_id = request_id_of(request)
-    kind = exc.kind if isinstance(exc, InternalFailure) else type(exc).__name__
-    log_error(f"unhandled error request_id={request_id} type={kind}")
+    log_unhandled(request_id, exc)
     return error_response(request_id, 500, "internal_error", INTERNAL_MESSAGE)
 
 
