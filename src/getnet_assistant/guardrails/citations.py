@@ -9,6 +9,7 @@ as published, in retrieval order. No cited source means no section.
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Sequence
 from typing import Protocol, TypeVar
 from urllib.parse import parse_qsl, urlencode, urlsplit, urlunsplit
@@ -35,6 +36,24 @@ _HEADING = re.compile(
 _LIST_ITEM = re.compile(r"^\s*(?:[-*•]|\d+[.)])\s*")
 _EMPTY_ITEM = re.compile(r"\s*(?:[-*•]|\d+[.)])?\s*[:.,;]?")
 _TRACKING = re.compile(r"^(?:utm_.*|gclid|fbclid)$", re.IGNORECASE)
+
+
+_SPACES = re.compile(r"\s+")
+
+
+def clean_title(text: str) -> str:
+    """Spec 004 (FR-039, research R12 item 4): remove every Unicode `Cf` character (zero-width
+    space, joiners, BOM, bidi marks, soft hyphen) and every `Cc` character except whitespace,
+    then collapse whitespace runs to one space and trim."""
+    kept = "".join(
+        char
+        for char in text
+        if not (
+            unicodedata.category(char) == "Cf"
+            or (unicodedata.category(char) == "Cc" and not char.isspace())
+        )
+    )
+    return _SPACES.sub(" ", kept).strip()
 
 
 def _bare_urls(text: str) -> list[tuple[int, int, str]]:
@@ -111,6 +130,7 @@ def enforce_citations(
     removed = 0
 
     body, section = _split_section(answer)
+    section = [clean_title(line) for line in section]  # spec 004: before title matching
     for line in section:
         urls = extract_urls(line)
         for url in urls:

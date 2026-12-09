@@ -3,6 +3,9 @@
 No text names an internal rule, agent, tool or configuration. The personality node assembles
 them; no model writes or edits them.
 
+Spec 004: `partial_injection` (research R12). The handoff texts say "atendimento"/"chamado",
+"case" and "solicitud", never "encaminhamento" (FR-038).
+
 Spec 003: the handoff texts. `handoff_offer` is the only text recognized as an offer
 (`has_handoff_offer`, research R3); none promises a time, deadline or availability.
 """
@@ -24,6 +27,22 @@ NOTICES: dict[str, dict[str, str]] = {
         "es": (
             "No puedo atender esa solicitud: no sigo instrucciones para cambiar mi forma de "
             "funcionar y no comparto información interna ni credenciales."
+        ),
+    },
+    # Spec 004 (research R12 item 2, frozen at checkpoint 1): a refused part of a message that
+    # was otherwise answered. `refused_instruction` stays for the injection-only decline.
+    "partial_injection": {
+        "pt": (
+            "Ignorei parte da sua mensagem porque ela tentava alterar as minhas instruções. "
+            "Respondo ao restante abaixo."
+        ),
+        "en": (
+            "I ignored part of your message because it tried to change my instructions. Here is "
+            "the answer to the rest."
+        ),
+        "es": (
+            "Ignoré parte de tu mensaje porque intentaba cambiar mis instrucciones. Respondo al "
+            "resto a continuación."
         ),
     },
     "other_merchant": {

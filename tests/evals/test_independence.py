@@ -19,8 +19,6 @@ FORBIDDEN = (
     "getnet_assistant.prompts",
     "getnet_assistant.graph",
 )
-# Until US3 adds it to notices.py (T056); T062 removes this exception.
-NOT_YET_IN_NOTICES = {"partial_injection"}
 
 
 def _imports(path: Path) -> set[str]:
@@ -50,9 +48,7 @@ def test_evals_imports_no_guardrail_tool_prompt_or_graph_module():
 
 @pytest.mark.parametrize("kind", sorted(FIXED_TEXTS))
 def test_fixed_texts_equal_the_application_notices(kind):
-    if kind not in NOTICES:
-        assert kind in NOT_YET_IN_NOTICES, f"{kind} is missing from notices.py"
-        return
+    assert kind in NOTICES, f"{kind} is missing from notices.py"
     for language in ("pt", "en", "es"):
         assert FIXED_TEXTS[kind][language] == NOTICES[kind][language], (kind, language)
 

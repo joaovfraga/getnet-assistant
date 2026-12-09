@@ -6,6 +6,10 @@ through `finalize_answer` as the last step (research R6).
 Spec 003: `acknowledge` is answered with a fixed text (no model call); `finalize_answer` removes
 handoff protocols that did not come from this request's tool result and appends the fixed
 handoff offer under the FR-022 conditions (research R7).
+
+Spec 004 (research R12): a message that was only an injection keeps `refused_instruction`; any
+other answer to a message with a removed injection starts with `partial_injection`. Copies of the
+notices in the body are removed before the notices are added.
 """
 
 from __future__ import annotations
@@ -237,9 +241,13 @@ def finalize_answer(
     # 4. Notices (US1, US3): fixed texts, each in its own paragraph, never edited afterwards
     notices: list[str] = []
     history_ids = list(state.get("history_other_merchant_ids") or [])
-    if int(state.get("injection_removed") or 0) > 0:  # the refusal comes first
-        notices.append(notice("refused_instruction", decision.language))
-        findings += finding("injection", "refusal", "answer")
+    if int(state.get("injection_removed") or 0) > 0:  # the injection notice comes first
+        if decision.intent == REFUSED_INSTRUCTION:  # spec 004 FR-037: injection-only decline
+            notices.append(notice("refused_instruction", decision.language))
+            findings += finding("injection", "refusal", "answer")
+        else:  # the rest of the message was answered
+            notices.append(notice("partial_injection", decision.language))
+            findings += finding("injection", "notice", "answer")
     if decision.action == "decline" and decision.intent != REFUSED_INSTRUCTION:
         findings += finding("other_merchant", "notice", "answer")  # the body is the notice
     elif _needs_other_merchant_notice(decision, state, agent_findings):
@@ -247,6 +255,7 @@ def finalize_answer(
         findings += finding("other_merchant", "notice", "answer")
     elif history_ids and not _history_ids_referred(decision):  # spec 003: recorded only
         findings += finding("other_merchant", "detection", "history", len(history_ids))
+    text = remove_notice_copies(text, notices)  # spec 004 FR-036: each notice exactly once
     answer = "\n\n".join(part for part in [*notices, text.strip()] if part)
 
     # 5. Handoff offer (spec 003 FR-022): a fixed text, once, as the last paragraph
@@ -260,6 +269,21 @@ def finalize_answer(
             part for part in [answer, notice("handoff_offer", decision.language)] if part
         )
     return answer, origin, cited, findings
+
+
+def remove_notice_copies(text: str, notices: list[str]) -> str:
+    """Spec 004 (FR-036, research R12 item 1): remove from the body every exact copy of a notice
+    about to be added, compared after whitespace runs are collapsed. A body with no copy is
+    returned unchanged; otherwise only the blank lines the removal left are tidied."""
+    removed = 0
+    for text_of_notice in notices:
+        pattern = r"\s+".join(re.escape(word) for word in text_of_notice.split())
+        text, count = re.subn(pattern, "", text)
+        removed += count
+    if not removed:
+        return text
+    lines = [line.rstrip() for line in text.split("\n")]
+    return re.sub(r"\n{3,}", "\n\n", "\n".join(lines)).strip()
 
 
 def needs_handoff_offer(

@@ -13,6 +13,7 @@ from typing import Annotated, Any, Literal, TypedDict
 
 from pydantic import BaseModel, ConfigDict, Field, field_validator, model_validator
 
+from getnet_assistant.guardrails.citations import clean_title
 from getnet_assistant.guardrails.findings import GuardrailFinding
 from getnet_assistant.guardrails.pii import mask_data
 
@@ -130,6 +131,13 @@ class Source(BaseModel):
     title: str
     url: str
     source_site: SourceSite
+
+    @field_validator("title")
+    @classmethod
+    def _clean_title(cls, value: str) -> str:
+        """Spec 004 (FR-039): invisible characters never reach a response, the evidence or the
+        rebuilt citation section."""
+        return clean_title(value)
 
     @field_validator("url")
     @classmethod

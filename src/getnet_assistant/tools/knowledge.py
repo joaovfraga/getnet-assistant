@@ -2,6 +2,9 @@
 
 Spec 002 (FR-012): the query is masked before it leaves the process, in both tools. Results from
 the knowledge base and the web are never masked as input.
+
+Spec 004 (FR-039): hit and web result titles are cleaned (`clean_title`) before the model sees
+them.
 """
 
 from __future__ import annotations
@@ -14,6 +17,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from getnet_assistant.config import Settings
 from getnet_assistant.graph.state import Source
+from getnet_assistant.guardrails.citations import clean_title
 from getnet_assistant.guardrails.findings import finding
 from getnet_assistant.guardrails.pii import mask_text
 from getnet_assistant.rag.retriever import Retriever
@@ -111,7 +115,7 @@ def build_knowledge_tools(
             "hits": [
                 {
                     "text": h.text,
-                    "title": h.title,
+                    "title": clean_title(h.title),
                     "url": h.url,
                     "section": h.section,
                     "source_site": h.source_site,
@@ -130,7 +134,9 @@ def build_knowledge_tools(
         return {
             **reported,
             "query": query,
-            "results": [r.model_dump() for r in response.results],
+            "results": [
+                {**r.model_dump(), "title": clean_title(r.title)} for r in response.results
+            ],
             "retrieved_at": response.retrieved_at.isoformat(),
         }
 
