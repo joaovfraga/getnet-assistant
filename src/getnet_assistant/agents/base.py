@@ -8,6 +8,10 @@ the specialist deadline is reached. Tool outputs and prior findings reach the mo
 Spec 002: results of merchant data tools (`masks_result`) are masked here, before the model, the
 digest and the stored `ToolRun` see them, and their values are recorded in `ctx.sensitive` for the
 answer check. Knowledge base and web results are never masked (FR-012, FR-014).
+
+Spec 004 (research R13): after the unchanged budget check, a call to a tool whose executed calls
+reached its `max_calls` is not run. It gets a `search_limit_reached` tool message and a
+`budget_exceeded` record that counts toward the budget; it adds no source and no `ToolRun`.
 """
 
 from __future__ import annotations
@@ -48,6 +52,14 @@ UNTRUSTED_NOTICE = (
 )
 DIGEST_CHARS = 4000
 BUDGET_MESSAGE = "Not executed: the tool-call budget for this agent is used up."
+
+
+def limit_result(limit: int) -> dict[str, Any]:
+    """Spec 004 (research R13): the tool message of a call refused by the tool's own cap."""
+    return {
+        "error": "search_limit_reached",
+        "message": f"Not executed: at most {limit} knowledge-base searches per task.",
+    }
 
 
 def wrap_untrusted(text: str, label: str) -> str:
@@ -207,6 +219,30 @@ async def run_tool_loop(
                 messages.append(ToolMessage(content=BUDGET_MESSAGE, tool_call_id=call["id"]))
                 continue
             tool = by_name.get(call["name"])
+            if tool is not None and tool.max_calls is not None:
+                executed = sum(
+                    1
+                    for record in outcome.tool_calls
+                    if record.name == tool.name and record.status != "budget_exceeded"
+                )
+                if executed >= tool.max_calls:  # spec 004: refused, but counts toward the budget
+                    outcome.tool_calls.append(
+                        ToolCallRecord(
+                            name=call["name"],
+                            arguments=dict(call.get("args") or {}),
+                            status="budget_exceeded",
+                            latency_ms=0,
+                            attempts=1,
+                        )
+                    )
+                    payload = json.dumps(limit_result(tool.max_calls), ensure_ascii=False)
+                    messages.append(
+                        ToolMessage(
+                            content=wrap_untrusted(payload, f"tool:{call['name']}"),
+                            tool_call_id=call["id"],
+                        )
+                    )
+                    continue
             result, status, attempts, latency = await _run_tool(tool, call, ctx, deadline)
             outcome.guardrails.extend(result.pop(FINDINGS_KEY, None) or [])
             if tool is not None and tool.masks_result:

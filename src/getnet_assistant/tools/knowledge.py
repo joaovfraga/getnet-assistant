@@ -153,6 +153,7 @@ def build_knowledge_tools(
             fn=search_knowledge_base,
             sources=_kb_sources,
             on_error=_kb_error,
+            max_calls=settings.KB_MAX_SEARCHES_PER_TASK,  # spec 004 FR-043; web: budget only
         ),
         AgentTool(
             name="web_search",

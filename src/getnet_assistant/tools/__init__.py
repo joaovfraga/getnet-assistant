@@ -57,6 +57,8 @@ class AgentTool:
     sources: Callable[[dict[str, Any]], list[Source]] = field(default=_no_sources)
     on_error: Callable[[BaseException, bool], dict[str, Any]] = field(default=_default_on_error)
     masks_result: bool = False
+    # Spec 004 (research R13): most executed calls per task; past it the loop refuses the call
+    max_calls: int | None = None
 
     def as_langchain_tool(self) -> StructuredTool:
         """A schema-only tool for `bind_tools` (execution goes through the specialist loop)."""

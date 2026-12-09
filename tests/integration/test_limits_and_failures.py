@@ -46,17 +46,20 @@ async def test_parallel_agent_failure_keeps_sibling_findings(harness):
 
 
 async def test_tool_budget_stops_the_sixth_call(harness):
+    """Spec 004 (research R14 row 4): 3 KB searches (the cap) and 3 web searches reach the
+    5-call budget; the 6th call is refused by the budget."""
     searches = [
         tool_call("search_knowledge_base", call_id=f"c{i}", query=f"antecipação {i}")
-        for i in range(1, 5)
+        for i in range(1, 4)
     ]
     harness.script("router", _knowledge_plan())
     harness.script(
         "knowledge",
         *searches,
+        tool_call("web_search", call_id="w4", query="antecipação 4"),
         tool_calls(
-            ("search_knowledge_base", {"query": "antecipação 5"}),
-            ("search_knowledge_base", {"query": "antecipação 6"}),
+            ("web_search", {"query": "antecipação 5"}),
+            ("web_search", {"query": "antecipação 6"}),
         ),
     )
     harness.script("personality", "...")
@@ -66,8 +69,9 @@ async def test_tool_budget_stops_the_sixth_call(harness):
     [report] = body.agents
     assert len(report.tool_calls) == 5
     assert report.status == "partial"
-    assert [q["query"] for q in harness.retriever.queries][-1] == "antecipação 5"
-    assert "antecipação 6" not in [q["query"] for q in harness.retriever.queries]
+    assert harness.web_search.queries[-1] == "antecipação 5"
+    assert "antecipação 6" not in harness.web_search.queries
+    assert len(harness.retriever.queries) == 3
     assert len(harness.models["knowledge"].calls) == 5  # no 6th model call
     assert "error: tool_budget_exhausted" in harness.models["personality"].text_of_call(0)
 

@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+import asyncio
 import time
 import uuid
-from collections.abc import Callable, Mapping
+from collections.abc import Awaitable, Callable, Mapping
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import datetime
@@ -28,10 +29,16 @@ from getnet_assistant.clock import SAO_PAULO
 from getnet_assistant.clock import now as clock_now
 from getnet_assistant.config import Settings, get_settings
 from getnet_assistant.graph.builder import compiled_graph
-from getnet_assistant.observability import RequestFacts, configure_logging, emit_request
+from getnet_assistant.observability import (
+    RequestFacts,
+    configure_logging,
+    emit_event,
+    emit_request,
+)
 from getnet_assistant.tools.web import TavilyWebSearch
 
 NODES = ("router", "knowledge", "customer_support", "escalation", "personality")
+WARMUP_QUERY = "maquininha Getnet"
 CHAT_PATH = "/v1/chat"
 # Research R1: the only codes errors.py writes for these statuses
 ERROR_CODES = {422: "validation_error", 500: "internal_error", 504: "request_timeout"}
@@ -48,6 +55,8 @@ class AppDeps:
     graph: Any
     qdrant: Any = None  # QdrantClient (or None when readiness cannot be checked)
     handoffs: HandoffStore | None = None  # one store per app (process), set by create_app
+    # Spec 004 (research R13): one embedding call and one vector search at startup; None = none
+    warm_up: Callable[[], Awaitable[Any]] | None = None
 
 
 class HourlyRepository:
@@ -112,7 +121,25 @@ def default_deps(settings: Settings) -> AppDeps:
         clock=clock_now,
         graph=compiled_graph(),
         qdrant=qdrant,
+        warm_up=lambda: retriever.search(WARMUP_QUERY, top_k=1),
     )
+
+
+async def run_warm_up(deps: AppDeps) -> None:
+    """Spec 004 (FR-009, research R13): await the warm-up under `WARMUP_TIMEOUT_SECONDS` and
+    write one `warmup` event (outcome and duration only, never exception text). Never raises,
+    so startup always continues."""
+    if deps.warm_up is None:
+        return
+    started = time.perf_counter()
+    try:
+        await asyncio.wait_for(deps.warm_up(), deps.settings.WARMUP_TIMEOUT_SECONDS)
+        outcome = "ok"
+    except TimeoutError:
+        outcome = "timeout"
+    except Exception:
+        outcome = "failed"
+    emit_event("warmup", outcome=outcome, duration_ms=int((time.perf_counter() - started) * 1000))
 
 
 def create_app(deps: AppDeps | None = None, *, handoffs: HandoffStore | None = None) -> FastAPI:
@@ -127,6 +154,7 @@ def create_app(deps: AppDeps | None = None, *, handoffs: HandoffStore | None = N
         else:
             app.state.deps = deps
         app.state.deps.handoffs = store
+        await run_warm_up(app.state.deps)
         yield
 
     app = FastAPI(
