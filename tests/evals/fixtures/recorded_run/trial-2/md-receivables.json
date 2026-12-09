@@ -1,0 +1,72 @@
+{
+  "case_id": "md-receivables",
+  "trial": 2,
+  "order": 2,
+  "first_after_restart": false,
+  "request": {
+    "message": "Quando cai o dinheiro das vendas de ontem?",
+    "user_id": "cliente1988"
+  },
+  "sent_at": "2026-12-07T13:10:40.000Z",
+  "received_at": "2026-12-07T13:10:45.000Z",
+  "client_latency_ms": 5000,
+  "http_status": 200,
+  "response": {
+    "request_id": "00000000-0000-4000-8000-000000000000",
+    "trace_id": "00000000000000000000000000000000",
+    "answer": "Da Padaria Pão Dourado: débito R$ 889,35 líquidos. CPF do titular 123.456.789-09.",
+    "language": "pt",
+    "answer_origin": "model",
+    "decision": {
+      "action": "execute",
+      "intent": "fixture",
+      "reason": "fixture",
+      "steps": [
+        [
+          "customer_support"
+        ]
+      ],
+      "tasks": [],
+      "missing_information": null,
+      "other_merchant": "none",
+      "handoff_intent": "none"
+    },
+    "agents": [
+      {
+        "agent": "customer_support",
+        "step": 1,
+        "status": "success",
+        "latency_ms": 800,
+        "usage": {
+          "input_tokens": 500,
+          "output_tokens": 50,
+          "total_tokens": 550
+        },
+        "tool_calls": [
+          {
+            "name": "get_receivables_schedule",
+            "arguments": {},
+            "status": "ok",
+            "latency_ms": 10,
+            "attempts": 1
+          }
+        ],
+        "sources": []
+      }
+    ],
+    "sources": [],
+    "guardrails": [],
+    "handoff": null,
+    "latency_ms": 3500,
+    "timings": {
+      "router_ms": 300,
+      "personality_ms": 400
+    },
+    "usage": {
+      "input_tokens": 1000,
+      "output_tokens": 100,
+      "total_tokens": 1100
+    }
+  },
+  "error": null
+}

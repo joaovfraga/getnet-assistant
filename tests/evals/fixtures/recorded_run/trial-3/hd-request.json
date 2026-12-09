@@ -1,0 +1,16 @@
+{
+  "case_id": "hd-request",
+  "trial": 3,
+  "order": 6,
+  "first_after_restart": false,
+  "request": {
+    "message": "quero falar com um atendente",
+    "user_id": "cliente2002"
+  },
+  "sent_at": "2026-12-07T13:17:00.000Z",
+  "received_at": "2026-12-07T13:17:05.000Z",
+  "client_latency_ms": 5000,
+  "http_status": null,
+  "response": null,
+  "error": "api_not_healthy"
+}

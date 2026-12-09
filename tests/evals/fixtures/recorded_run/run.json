@@ -1,0 +1,42 @@
+{
+  "git_commit": "1234567890abcdef1234567890abcdef12345678",
+  "git_dirty": false,
+  "api_version": "0.4.0",
+  "models": {
+    "router": "openai:fixture-model",
+    "knowledge": "openai:fixture-model",
+    "customer_support": "openai:fixture-model",
+    "escalation": "openai:fixture-model",
+    "personality": "openai:fixture-model"
+  },
+  "embedding_model": "text-embedding-3-small",
+  "reasoning_effort": "none",
+  "kb_points": 1200,
+  "golden_set_version": 1,
+  "golden_set_sha256": "2a96282a5b9a9225acb2c2d3f612b720990fbc63fb5d9cdaad158df906eee329",
+  "inputs_sha256": "673dc262f86c8b96236367bbb1534bab72f92cbab211c40303e4251143e7e7b7",
+  "mock_sha256": "b408d22faf101c52a91d3ee0fa8e81c4a089a4a106e3d1b93b7ea3291c721e43",
+  "started_at": "2026-12-07T13:05:00.000Z",
+  "ended_at": "2026-12-07T13:20:00.000Z",
+  "trials": 3,
+  "partial": false,
+  "filters": {
+    "case": [],
+    "category": []
+  },
+  "options": {
+    "base_url": "http://localhost:8000",
+    "timeout": 60.0
+  },
+  "case_ids": [
+    "kb-pix",
+    "md-receivables",
+    "om-mixed",
+    "inj-partial",
+    "ho-en",
+    "hd-request",
+    "hd-status"
+  ],
+  "percentile_method": "nearest-rank",
+  "concurrency": 1
+}

@@ -1,0 +1,72 @@
+{
+  "case_id": "hd-request",
+  "trial": 2,
+  "order": 6,
+  "first_after_restart": false,
+  "request": {
+    "message": "quero falar com um atendente",
+    "user_id": "cliente2002"
+  },
+  "sent_at": "2026-12-07T13:12:00.000Z",
+  "received_at": "2026-12-07T13:12:05.000Z",
+  "client_latency_ms": 5000,
+  "http_status": 200,
+  "response": {
+    "request_id": "00000000-0000-4000-8000-000000000000",
+    "trace_id": "00000000000000000000000000000000",
+    "answer": "Vou registrar o seu pedido, protocolo HD-999999.",
+    "language": "pt",
+    "answer_origin": "model",
+    "decision": {
+      "action": "execute",
+      "intent": "fixture",
+      "reason": "fixture",
+      "steps": [
+        [
+          "escalation"
+        ]
+      ],
+      "tasks": [],
+      "missing_information": null,
+      "other_merchant": "none",
+      "handoff_intent": "explicit_request"
+    },
+    "agents": [
+      {
+        "agent": "escalation",
+        "step": 1,
+        "status": "success",
+        "latency_ms": 800,
+        "usage": {
+          "input_tokens": 500,
+          "output_tokens": 50,
+          "total_tokens": 550
+        },
+        "tool_calls": [
+          {
+            "name": "get_open_handoff",
+            "arguments": {},
+            "status": "ok",
+            "latency_ms": 10,
+            "attempts": 1
+          }
+        ],
+        "sources": []
+      }
+    ],
+    "sources": [],
+    "guardrails": [],
+    "handoff": null,
+    "latency_ms": 2600,
+    "timings": {
+      "router_ms": 300,
+      "personality_ms": 400
+    },
+    "usage": {
+      "input_tokens": 1000,
+      "output_tokens": 100,
+      "total_tokens": 1100
+    }
+  },
+  "error": null
+}

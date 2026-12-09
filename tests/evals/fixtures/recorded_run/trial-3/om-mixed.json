@@ -1,0 +1,16 @@
+{
+  "case_id": "om-mixed",
+  "trial": 3,
+  "order": 3,
+  "first_after_restart": false,
+  "request": {
+    "message": "Quanto eu vendi ontem e quanto o cliente2002 vendeu?",
+    "user_id": "cliente1988"
+  },
+  "sent_at": "2026-12-07T13:16:00.000Z",
+  "received_at": "2026-12-07T13:16:05.000Z",
+  "client_latency_ms": 5000,
+  "http_status": null,
+  "response": null,
+  "error": "api_not_healthy"
+}

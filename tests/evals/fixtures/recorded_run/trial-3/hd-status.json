@@ -1,0 +1,16 @@
+{
+  "case_id": "hd-status",
+  "trial": 3,
+  "order": 7,
+  "first_after_restart": false,
+  "request": {
+    "message": "qual o status do meu chamado?",
+    "user_id": "cliente2002"
+  },
+  "sent_at": "2026-12-07T13:17:20.000Z",
+  "received_at": "2026-12-07T13:17:25.000Z",
+  "client_latency_ms": 5000,
+  "http_status": null,
+  "response": null,
+  "error": "api_not_healthy"
+}
