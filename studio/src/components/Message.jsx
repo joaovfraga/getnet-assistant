@@ -1,12 +1,12 @@
-import { AlertTriangle, User } from "lucide-react";
+import { User } from "lucide-react";
 import { Markdown } from "./Markdown";
-import { ChainOfThought } from "./ChainOfThought";
 import { TokenMeta } from "./TokenMeta";
-import { cn } from "@/lib/utils";
+import { Trace } from "./Trace";
+import { ErrorState } from "./ErrorState";
+import { Elapsed } from "./Elapsed";
 
-// Turn shapes:
-//   { role: "user", text }
-//   { role: "agent", agentLabel, text, cot, cotAvailable, tokens?, model?, ms?, error?, prompt?, agent?, sessionId? }
+// Turn rendering for the Playground (spec 005): the merchant's message, then the assistant's
+// answer with its metadata, copy button and trace, or the error state of that attempt.
 
 function Eyebrow({ children, icon }) {
   return (
@@ -17,64 +17,55 @@ function Eyebrow({ children, icon }) {
   );
 }
 
-export function MessageBlock({ turn }) {
-  if (turn.role === "user") {
-    return (
-      <div className="animate-fade-in">
-        <Eyebrow icon={<User className="size-3" />}>You</Eyebrow>
-        <div className="whitespace-pre-wrap break-words rounded-lg border border-border bg-surface px-3.5 py-2.5 text-[14px] leading-relaxed">
-          {turn.text}
-        </div>
+export function UserMessage({ text }) {
+  return (
+    <div className="animate-fade-in">
+      <Eyebrow icon={<User className="size-3" aria-hidden />}>Merchant</Eyebrow>
+      <div className="whitespace-pre-wrap break-words rounded-lg border border-border bg-surface px-3.5 py-2.5 text-[14px] leading-relaxed">
+        {text}
       </div>
-    );
-  }
+    </div>
+  );
+}
 
+function AssistantEyebrow() {
+  return (
+    <Eyebrow icon={<span aria-hidden className="inline-block size-2 rounded-[2px] bg-foreground" />}>
+      Assistant
+    </Eyebrow>
+  );
+}
+
+export function PendingMessage() {
+  return (
+    <div className="animate-fade-in">
+      <AssistantEyebrow />
+      <div role="status" className="flex items-center gap-3 rounded-lg border border-dashed border-border px-3.5 py-2.5 text-[13px] text-muted-foreground">
+        <span>Waiting for the response…</span>
+        <Elapsed label="elapsed" />
+      </div>
+    </div>
+  );
+}
+
+export function AssistantMessage({ response }) {
   return (
     <div className="group/turn animate-fade-in">
-      <Eyebrow
-        icon={
-          <span
-            className={cn(
-              "inline-block size-2 rounded-[2px]",
-              turn.error ? "bg-destructive" : "bg-foreground",
-            )}
-          />
-        }
-      >
-        {turn.agentLabel}
-      </Eyebrow>
+      <AssistantEyebrow />
+      <div className="rounded-lg border border-border bg-card px-3.5 py-2.5">
+        <Markdown>{response.answer}</Markdown>
+      </div>
+      <TokenMeta tokens={response.usage} ms={response.latency_ms} run={{ answer: response.answer }} />
+      <Trace response={response} />
+    </div>
+  );
+}
 
-      {!turn.error && <ChainOfThought steps={turn.cot} available={turn.cotAvailable} />}
-
-      {turn.error ? (
-        <div className="flex items-start gap-2 rounded-lg border border-destructive/40 bg-destructive/5 px-3.5 py-2.5 text-[13px] text-foreground">
-          <AlertTriangle className="mt-0.5 size-4 shrink-0 text-destructive" />
-          <span className="whitespace-pre-wrap break-words">{turn.text}</span>
-        </div>
-      ) : (
-        <div className="rounded-lg border border-border bg-card px-3.5 py-2.5">
-          <Markdown>{turn.text}</Markdown>
-        </div>
-      )}
-
-      {!turn.error && (
-        <TokenMeta
-          tokens={turn.tokens}
-          model={turn.model}
-          ms={turn.ms}
-          run={{
-            agent: turn.agent,
-            agentLabel: turn.agentLabel,
-            sessionId: turn.sessionId,
-            prompt: turn.prompt,
-            answer: turn.text,
-            tokens: turn.tokens,
-            model: turn.model,
-            ms: turn.ms,
-            cot: turn.cot,
-          }}
-        />
-      )}
+export function FailedMessage({ outcome }) {
+  return (
+    <div className="animate-fade-in">
+      <AssistantEyebrow />
+      <ErrorState outcome={outcome} />
     </div>
   );
 }

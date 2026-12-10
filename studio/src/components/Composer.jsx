@@ -6,6 +6,7 @@ import { Textarea } from "@/components/ui/textarea";
 export function Composer({
   onSubmit,
   busy,
+  disabled = false,
   placeholder = "Ask the agent…",
   sendLabel = "Send",
 }) {
@@ -21,7 +22,7 @@ export function Composer({
 
   function submit() {
     const t = text.trim();
-    if (!t || busy) return;
+    if (!t || busy || disabled) return;
     onSubmit(t);
     setText("");
     requestAnimationFrame(() => {
@@ -36,6 +37,7 @@ export function Composer({
         value={text}
         placeholder={placeholder}
         rows={1}
+        aria-label="Message"
         className="border-0 bg-transparent px-2 py-1.5 focus-visible:ring-0 focus-visible:ring-offset-0"
         onChange={(e) => {
           setText(e.target.value);
@@ -50,8 +52,9 @@ export function Composer({
       />
       <Button
         size="icon"
+        variant="brand"
         onClick={submit}
-        disabled={busy || !text.trim()}
+        disabled={busy || disabled || !text.trim()}
         aria-label={sendLabel}
         title={sendLabel}
       >

@@ -58,7 +58,7 @@ export function TokenMeta({ tokens, model, ms, run }) {
         </CollapsibleTrigger>
 
         {canCopy && (
-          <div className="flex items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover/turn:opacity-100 pointer-events-none group-hover/turn:pointer-events-auto">
+          <div className="flex items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover/turn:opacity-100 focus-within:opacity-100 pointer-events-none group-hover/turn:pointer-events-auto focus-within:pointer-events-auto">
             <button
               type="button"
               onClick={copyAnswer}

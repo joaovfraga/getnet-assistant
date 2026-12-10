@@ -2,7 +2,7 @@
 # studio/Dockerfile.dockerignore as the allow-list of inputs. Run through docker compose.
 
 # --- Build stage: projection + Vite build ---
-FROM node:20-alpine AS build
+FROM node:24-alpine AS build
 WORKDIR /app
 # Same relative layout as the repository: the projection reads ../data/mock/merchants.json and
 # the @reports alias points at ../evals/reports.

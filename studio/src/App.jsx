@@ -1,15 +1,20 @@
 import { useState } from "react";
 import { Shell } from "@/components/Shell";
+import { Playground } from "@/pages/Playground";
+import { MERCHANTS } from "@/lib/customers";
+import { SessionProvider } from "@/state/session";
 
-// UI scaffold only: the Studio's tabs and data come from spec 005.
+const FIRST_CUSTOMER = { kind: "merchant", id: MERCHANTS[0]?.id ?? "cliente1988" };
+
+// One React tree, no router: switching tabs keeps the session state (plan, Constraints).
 export default function App() {
   const [tab, setTab] = useState("playground");
 
   return (
-    <Shell tab={tab} onTab={setTab}>
-      <div className="flex flex-1 items-center justify-center p-8 text-sm text-muted-foreground">
-        UI scaffold. The Studio is specified in spec 005.
-      </div>
-    </Shell>
+    <SessionProvider initialCustomer={FIRST_CUSTOMER}>
+      <Shell tab={tab} onTab={setTab}>
+        {tab === "playground" && <Playground />}
+      </Shell>
+    </SessionProvider>
   );
 }

@@ -31,7 +31,8 @@ A browser UI on the committed `studio/` scaffold, plus one additive, opt-in back
 React 18 and Vite 6 for the Studio (as scaffolded).
 
 **Primary Dependencies**: backend unchanged. Studio: the scaffold's dependencies (Radix UI,
-Tailwind, lucide-react, react-markdown, remark-gfm). New dev dependencies only: `vitest`,
+Tailwind, lucide-react, react-markdown, remark-gfm). Node 22+ for local work (Node 24 LTS
+recommended; the image builds on `node:24-alpine`). New dev dependencies only: `vitest`,
 `@testing-library/react`, `jsdom` (FR-047). Container web server: the official `nginx:alpine`
 image (not a library). No YAML parser, router, state or data-fetching library.
 
@@ -107,7 +108,7 @@ tests/
 └── unit/test_studio_scenarios.py         # FR-032
 
 studio/
-├── Dockerfile                 # node build stage → nginx:alpine
+├── Dockerfile                 # node:24-alpine build stage → nginx:alpine
 ├── Dockerfile.dockerignore    # allow-list of build inputs
 ├── nginx.conf                 # SPA + proxy /v1 /healthz /readyz → api:8000, 60 s
 ├── scripts/project-merchants.mjs

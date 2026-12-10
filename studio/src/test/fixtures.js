@@ -1,0 +1,116 @@
+// A full 0.5.0 chat response (include_retrieval: true) used by the Studio tests.
+export function fullResponse(overrides = {}) {
+  return {
+    request_id: "6f1c2a8e-0000-4000-8000-000000000001",
+    trace_id: "0123456789abcdef0123456789abcdef",
+    answer: "Sua maquininha está com sinal fraco.\n\nFontes:\n- Erro ADQ 1-18",
+    language: "pt",
+    answer_origin: "model",
+    decision: {
+      action: "execute",
+      intent: "terminal_troubleshooting",
+      reason: "terminal error and manual",
+      steps: [["knowledge", "customer_support"], ["escalation"]],
+      tasks: [
+        { agent: "knowledge", task: "Explain ADQ 1-18.", required: true },
+        { agent: "customer_support", task: "Read terminal status.", required: true },
+        { agent: "escalation", task: "Open a handoff.", required: false },
+      ],
+      missing_information: null,
+      other_merchant: "none",
+      handoff_intent: "explicit_request",
+    },
+    agents: [
+      {
+        agent: "knowledge",
+        step: 1,
+        status: "success",
+        latency_ms: 812,
+        usage: { input_tokens: 100, output_tokens: 40, total_tokens: 140 },
+        tool_calls: [
+          {
+            name: "search_knowledge_base",
+            arguments: { query: "erro ADQ 1-18" },
+            status: "ok",
+            latency_ms: 120,
+            attempts: 1,
+            retrieval: {
+              kind: "knowledge",
+              results: [
+                {
+                  rank: 1,
+                  score: 0.82,
+                  title: "Manual Get Lite",
+                  url: "https://site.getnet.com.br/manual.pdf",
+                  source_site: "getnet_br",
+                  section: "10. Solução de erros",
+                  text: "Código do erro: ADQ 1-18.",
+                  below_threshold: false,
+                  source_cited: true,
+                  truncated: false,
+                },
+                {
+                  rank: 2,
+                  score: 0.31,
+                  url: "https://site.getnet.com.br/other/",
+                  source_site: "getnet_br",
+                  text: "<script>alert('x')</script><b>bold</b> [link](https://evil.example)",
+                  below_threshold: true,
+                  source_cited: false,
+                  truncated: true,
+                },
+              ],
+            },
+          },
+          {
+            name: "web_search",
+            arguments: { query: "x" },
+            status: "unavailable",
+            latency_ms: 5,
+            attempts: 2,
+            retrieval: { kind: "web", results: [] },
+          },
+        ],
+        sources: [
+          { title: "Manual Get Lite", url: "https://site.getnet.com.br/manual.pdf", source_site: "getnet_br" },
+        ],
+      },
+      {
+        agent: "customer_support",
+        step: 1,
+        status: "success",
+        latency_ms: 640,
+        usage: { input_tokens: 80, output_tokens: 20, total_tokens: 100 },
+        tool_calls: [
+          {
+            name: "get_terminal_status",
+            arguments: { terminal_id: "T1988-01" },
+            status: "ok",
+            latency_ms: 3,
+            attempts: 1,
+          },
+        ],
+        sources: [],
+      },
+      {
+        agent: "escalation",
+        step: 2,
+        status: "partial",
+        latency_ms: 300,
+        usage: null,
+        tool_calls: [],
+        sources: [],
+      },
+    ],
+    sources: [
+      { title: "Manual Get Lite", url: "https://site.getnet.com.br/manual.pdf", source_site: "getnet_br" },
+    ],
+    guardrails: [{ kind: "personal_data", action: "mask", where: "message", count: 1 }],
+    handoff: { protocol: "HD-000123", status: "open", created: true },
+    latency_ms: 2450,
+    timings: { router_ms: 400, personality_ms: 600 },
+    usage: { input_tokens: 300, output_tokens: 90, total_tokens: 390 },
+    retrieval_findings: [{ kind: "secret", action: "removal", count: 1 }],
+    ...overrides,
+  };
+}

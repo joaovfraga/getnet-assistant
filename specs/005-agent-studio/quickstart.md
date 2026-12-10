@@ -5,7 +5,7 @@ Contracts: [openapi.yaml](contracts/openapi.yaml), [studio.md](contracts/studio.
 
 ## Prerequisites
 
-- uv and Python 3.12 (backend), Node 20+ and npm (Studio), Docker with Compose v2.
+- uv and Python 3.12 (backend), Node 22+ and npm (Studio; Node 24 LTS recommended), Docker with Compose v2.
 - `.env` filled from `.env.example` for the live checks (§3, §4). §1 and §2 need no key.
 
 ## 1. Automated checks (no keys, no network)

@@ -60,7 +60,8 @@ design points from the code that exists. No new library is added beyond those na
   scripts; the generated file is gitignored in `studio/.gitignore`. The reports are imported as
   JSON through a Vite alias `@reports` → `../evals/reports` (`server.fs.allow` is limited to
   `studio/`, `evals/reports/baseline.json` and `evals/reports/final.json`; the merchants fixture
-  is read only by the Node projection script, never by the dev server). The Studio image is built from the repo root with `studio/Dockerfile` and a
+  is read only by the Node projection script, never by the dev server). The Studio image is built from the repo root with `studio/Dockerfile` (build stage
+  `node:24-alpine`, Node 24 LTS; Node 20 is end-of-life) and a
   Dockerfile-specific ignore file `studio/Dockerfile.dockerignore` (BuildKit, used by Compose) that
   ignores everything except `studio/` (minus `node_modules`, `dist`, `.env*`),
   `data/mock/merchants.json`, `evals/reports/baseline.json` and `evals/reports/final.json`. The
