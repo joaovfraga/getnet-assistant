@@ -39,6 +39,7 @@ Every existing guarantee of specs 001 to 004 stays in force. The only backend ch
 - Q: When the guardrails mask personal data or secrets found in retrieved text, should those findings go into the response's existing guardrail findings, or be reported separately? → A: Separately. They go in their own retrieval-findings field, present only when retrieval detail is requested, and are never written to the structured request logs. The existing guardrail findings, the log schema and the logged guardrail counters are unchanged by the opt-in (apart from naturally variable execution metadata).
 - Q: What latency figures should the "This session" panel show? → A: Median (p50) and maximum of the API's server-side `latency_ms` from each response (the same measure as the evaluation report), with the number of completed requests they are based on shown. Attempts with no JSON response count toward requests and errors but not toward latency.
 - Q: What accessibility level should the Studio meet? → A: A practical baseline: every action reachable by keyboard with visible focus; accessible names on icon-only buttons (copy, theme, collapse); status and loading announced as text; checked in the quickstart manual validation.
+- Q: How is the product name shown in the sidebar, and does it use the red accent (FR-003, FR-005)? → A: The scaffold's mono brand style is kept, reading "Getnet Agent Studio": "Getnet" in the foreground color and semibold, "Agent Studio" in the muted color, no slash. The red accent is used only for the primary button and the active tab, not for the name. The browser tab title is "Getnet Agent Studio".
 
 ## User Scenarios & Testing *(mandatory)*
 
@@ -267,11 +268,14 @@ failing, including with the API down) and check that the session metrics count t
   dark themes and animations.
 - **FR-002**: The Studio MUST open in the light theme by default and offer a dark toggle.
 - **FR-003**: The only intentional visual change MUST be one red accent, defined as a design token
-  in both themes and used only for the product name, the primary button and the active tab. No
-  other new colors are introduced; pass, fail and warning states use icons and text.
+  in both themes and used only for the primary button and the active tab (not for the product
+  name). No other new colors are introduced; pass, fail and warning states use icons and text.
 - **FR-004**: The interface MUST be entirely in English; the assistant's answers stay in the
   merchant's language.
-- **FR-005**: The product name MUST be the plain text "Getnet Agent Studio", with no logo.
+- **FR-005**: The product name MUST be the plain text "Getnet Agent Studio", with no logo. In the
+  sidebar it keeps the scaffold's mono brand style: "Getnet" in the foreground color and
+  semibold, "Agent Studio" in the muted color, no slash. The browser tab title is
+  "Getnet Agent Studio".
 - **FR-006**: A sidebar MUST offer three tabs: Playground, Scenarios, Evals & Observability; each
   page MUST show a one-line description.
 - **FR-006a**: The Studio MUST meet a practical accessibility baseline: every action reachable by

@@ -60,7 +60,7 @@ group touched (`agents/base.py`, `graph/state.py`, `api/models.py`, `api/routes.
 
 | Principle | Status | How |
 |---|---|---|
-| I. Spec before code | Pass | Spec, plan and tasks committed before code; every acceptance scenario maps to a pytest or Vitest test or a quickstart step. Post-core work in its own spec. |
+| I. Spec before code | Pass | Spec, plan and tasks committed before code; every acceptance scenario maps to a pytest or Vitest test; the quickstart adds manual real-browser checks on top. Post-core work in its own spec. |
 | II. One agent, one responsibility | Pass | No agent added or changed; capture is passive in the shared loop. |
 | III. Grounded answers | Pass | No claim that a chunk was used; `source_cited` uses existing citation matching. |
 | IV. Security and privacy | Pass | Every exposed retrieval text goes through existing secret removal and full masking; findings kept apart; logs untouched; projection excludes CNPJ and legal data; image inputs allow-listed; retrieved text rendered as plain text; no merchant-data endpoint. |
