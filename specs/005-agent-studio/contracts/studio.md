@@ -33,7 +33,8 @@ including `unreachable`, is one execution in session metrics.
 
 The trace is a numbered step-by-step list built only from the response (spec FR-015): router,
 agents in step order with their tool calls as call/return pairs, handoff (when present), answer,
-guardrails, masking of the retrieved text shown (only when the turn searched), totals. Retrieved
+guardrails (including the masking of the retrieved text shown), then a footer with `request_id`
+and `trace_id`; totals are in the turn's Metadata (Checkpoint 2 review, round 2). Retrieved
 text is plain text; a result URL is a link only when `safeHref` (`lib/links.js`) accepts it
 (`http:` or `https:` after `new URL()`), opened with `target="_blank" rel="noopener noreferrer"`.
 

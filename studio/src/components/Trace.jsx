@@ -9,7 +9,6 @@ import {
   MessageSquareText,
   Route,
   ShieldCheck,
-  Sigma,
   Ticket,
   XCircle,
 } from "lucide-react";
@@ -20,11 +19,12 @@ import {
 } from "@/components/ui/collapsible";
 import { Rail, RailNode } from "./ChainOfThought";
 import { RetrievalList, ResultUrl } from "./RetrievalList";
-import { STEP2_NOTE, buildTrace } from "@/lib/trace";
+import { buildTrace, plural } from "@/lib/trace";
 import { cn } from "@/lib/utils";
 
-// The execution trace of one turn (FR-015, Checkpoint 2 review): one click on the trigger shows
-// the numbered step-by-step list; only the router fields and result texts open on demand.
+// The execution trace of one turn (FR-015, Checkpoint 2 reviews): one click on the trigger shows
+// the numbered step-by-step list; the router fields, search results and result texts open on
+// demand. Failures use the scaffold's destructive token; everything else stays neutral.
 
 const STATUS_ICON = {
   ok: CheckCircle2,
@@ -35,10 +35,10 @@ const STATUS_ICON = {
   not_found: AlertCircle,
 };
 
-function StatusText({ status, label }) {
+function StatusText({ status, label, failed }) {
   const Icon = STATUS_ICON[status] ?? XCircle;
   return (
-    <span className="inline-flex items-center gap-1">
+    <span className={cn("inline-flex items-center gap-1", failed && "text-destructive")}>
       <Icon className="size-3" aria-hidden />
       {label ?? status}
     </span>
@@ -58,14 +58,20 @@ function Row({ label, children, mono = true }) {
   );
 }
 
+function Toggle({ open, children }) {
+  return (
+    <CollapsibleTrigger className="inline-flex items-center gap-1 rounded-md text-[12px] text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
+      <ChevronRight aria-hidden className={cn("size-3 transition-transform", open && "rotate-90")} />
+      {children}
+    </CollapsibleTrigger>
+  );
+}
+
 function RouterDetails({ node }) {
   const [open, setOpen] = useState(false);
   return (
     <Collapsible open={open} onOpenChange={setOpen}>
-      <CollapsibleTrigger className="inline-flex items-center gap-1 rounded-md text-[12px] text-muted-foreground hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring">
-        <ChevronRight aria-hidden className={cn("size-3 transition-transform", open && "rotate-90")} />
-        Router details
-      </CollapsibleTrigger>
+      <Toggle open={open}>Router details</Toggle>
       <CollapsibleContent>
         <div className="mt-1.5 rounded-md border border-border bg-surface px-3 py-2.5">
           <dl className="flex flex-col gap-1.5">
@@ -74,9 +80,9 @@ function RouterDetails({ node }) {
                 {row.tasks?.length ? (
                   <ul className="flex flex-col gap-0.5">
                     {row.tasks.map((t) => (
-                      <li key={t.agent}>
-                        {t.agent}
-                        {t.optional ? " (optional)" : ""}: <span className="font-sans">{t.task}</span>
+                      <li key={t.agent} className="font-sans">
+                        <span className="font-medium">{t.name}</span>
+                        {t.optional ? " (optional)" : ""}: {t.task}
                       </li>
                     ))}
                   </ul>
@@ -93,73 +99,88 @@ function RouterDetails({ node }) {
   );
 }
 
+function SearchResults({ retrieval }) {
+  const [open, setOpen] = useState(false);
+  const count = retrieval?.results?.length ?? 0;
+  if (!count) return <RetrievalList retrieval={retrieval ?? undefined} />;
+  return (
+    <Collapsible open={open} onOpenChange={setOpen}>
+      <Toggle open={open}>{open ? "Hide results" : `Show ${plural(count, "result")}`}</Toggle>
+      <CollapsibleContent>
+        <div className="mt-1.5">
+          <RetrievalList retrieval={retrieval} />
+        </div>
+      </CollapsibleContent>
+    </Collapsible>
+  );
+}
+
 function ToolCall({ call }) {
   return (
-    <div className="flex flex-col gap-1">
-      <div className="font-mono text-[12px] text-foreground">→ {call.name}</div>
+    <div className="flex flex-col gap-1 border-l-2 border-border pl-3">
+      {call.searchLabel && (
+        <div className="font-mono text-[10.5px] uppercase tracking-wider text-muted-foreground/70">
+          {call.searchLabel}
+        </div>
+      )}
+      <div className="font-mono text-[12px] font-medium text-foreground">→ {call.name}</div>
       {call.args.length ? (
         <dl className="flex flex-col gap-0.5 pl-4 font-mono text-[11.5px]">
           {call.args.map((a) => (
             <div key={a.key} className="break-words">
               <dt className="inline text-muted-foreground">{a.key}: </dt>
-              <dd className="inline">{a.value}</dd>
+              <dd className={cn("inline", a.empty && "text-muted-foreground/70")}>{a.value}</dd>
             </div>
           ))}
         </dl>
       ) : (
-        <div className="pl-4 text-[12px] text-muted-foreground">No arguments</div>
+        <div className="pl-4 text-[12px] text-muted-foreground">{call.noArgsNote}</div>
       )}
       <div className="font-mono text-[12px] text-muted-foreground">
-        ← <StatusText status={call.status} label={call.statusLabel} /> · {call.returnDetail}
+        ← <StatusText status={call.status} label={call.statusLabel} failed={call.failed} /> ·{" "}
+        {call.returnDetail}
       </div>
-      {call.isSearch ? (
-        <div className="pl-4">
-          <RetrievalList retrieval={call.retrieval ?? undefined} />
-        </div>
-      ) : (
-        <div className="pl-4">
-          <Muted>{call.note}</Muted>
-        </div>
-      )}
+      <div className="pl-4">
+        {call.isSearch ? <SearchResults retrieval={call.retrieval} /> : <Muted>{call.note}</Muted>}
+      </div>
     </div>
   );
 }
 
 function AgentNode({ node, isLast }) {
-  const meta = node.notRun ? null : (
-    <span className="inline-flex flex-wrap items-center gap-x-2 font-mono text-[11.5px]">
-      <StatusText status={node.status} />
-      {node.meta.map((m, i) => (
-        <span key={i}>· {m}</span>
-      ))}
-    </span>
+  const meta = (
+    <>
+      <div>{node.plan}</div>
+      {!node.notRun && (
+        <div className="mt-0.5 inline-flex flex-wrap items-center gap-x-1.5 font-mono text-[11.5px]">
+          <StatusText status={node.status} failed={node.failed} />
+          {node.meta.map((m, i) => (
+            <span key={i}>· {m}</span>
+          ))}
+        </div>
+      )}
+    </>
   );
   return (
-    <RailNode number={node.number} label={node.label} headline={node.headline} meta={meta} isLast={isLast}>
-      {node.afterStep1 || node.calls.length ? (
-        <>
-          {node.afterStep1 && <Muted>{STEP2_NOTE}</Muted>}
-          {node.calls.map((call, i) => (
-            <ToolCall key={i} call={call} />
-          ))}
-        </>
-      ) : null}
+    <RailNode
+      number={node.number}
+      kind={node.label}
+      title={node.title}
+      tag={node.tag}
+      headline={node.headline}
+      meta={meta}
+      failed={node.failed}
+      isLast={isLast}
+    >
+      {node.calls.length
+        ? node.calls.map((call, i) => <ToolCall key={i} call={call} />)
+        : null}
     </RailNode>
   );
 }
 
-function Sentences({ items }) {
-  return (
-    <ul className="flex flex-col gap-0.5 text-[12px]">
-      {items.map((s, i) => (
-        <li key={i}>{s}</li>
-      ))}
-    </ul>
-  );
-}
-
 function Node({ node, isLast }) {
-  const common = { number: node.number, label: node.label, headline: node.headline, isLast };
+  const common = { number: node.number, kind: node.label, headline: node.headline, isLast };
   switch (node.kind) {
     case "router":
       return (
@@ -189,23 +210,16 @@ function Node({ node, isLast }) {
         </RailNode>
       );
     case "guardrails":
-    case "retrieved":
       return (
         <RailNode {...common} icon={<ShieldCheck className="size-2.5" />}>
           {node.note ? <Muted>{node.note}</Muted> : null}
-          {node.sentences.length ? <Sentences items={node.sentences} /> : null}
-        </RailNode>
-      );
-    case "totals":
-      return (
-        <RailNode {...common} icon={<Sigma className="size-2.5" />}>
-          <dl className="flex flex-col gap-1">
-            {node.rows.map((row) => (
-              <Row key={row.label} label={row.label}>
-                <span className={row.mono ? "break-all" : undefined}>{row.value}</span>
-              </Row>
-            ))}
-          </dl>
+          {node.sentences.length ? (
+            <ul className="flex flex-col gap-0.5 text-[12px]">
+              {node.sentences.map((s, i) => (
+                <li key={i}>{s}</li>
+              ))}
+            </ul>
+          ) : null}
         </RailNode>
       );
     default:
@@ -224,11 +238,16 @@ export function Trace({ response }) {
         <span className="font-mono normal-case tracking-normal opacity-60">{trace.summary}</span>
       </CollapsibleTrigger>
       <CollapsibleContent>
-        <Rail label="Execution trace steps">
-          {trace.nodes.map((node, i) => (
-            <Node key={node.number} node={node} isLast={i === trace.nodes.length - 1} />
-          ))}
-        </Rail>
+        <div className="pt-1">
+          <Rail label="Execution trace steps">
+            {trace.nodes.map((node, i) => (
+              <Node key={node.number} node={node} isLast={i === trace.nodes.length - 1} />
+            ))}
+          </Rail>
+          <p className="mt-3 break-all pl-8 font-mono text-[10.5px] text-muted-foreground/70">
+            request_id {trace.ids.request_id} · trace_id {trace.ids.trace_id}
+          </p>
+        </div>
       </CollapsibleContent>
     </Collapsible>
   );

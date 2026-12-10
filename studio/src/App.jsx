@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { MerchantPanel } from "@/components/MerchantPanel";
+import { MerchantPanel, SessionPanel } from "@/components/MerchantPanel";
 import { Shell } from "@/components/Shell";
 import { Playground } from "@/pages/Playground";
 import { MERCHANTS } from "@/lib/customers";
@@ -13,7 +13,18 @@ export default function App() {
 
   return (
     <SessionProvider initialCustomer={FIRST_CUSTOMER}>
-      <Shell tab={tab} onTab={setTab} controls={tab === "playground" ? <MerchantPanel /> : null}>
+      <Shell
+        tab={tab}
+        onTab={setTab}
+        controls={
+          tab === "playground" ? (
+            <>
+              <MerchantPanel />
+              <SessionPanel />
+            </>
+          ) : null
+        }
+      >
         {tab === "playground" && <Playground />}
       </Shell>
     </SessionProvider>

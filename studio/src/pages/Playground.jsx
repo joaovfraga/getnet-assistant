@@ -50,27 +50,30 @@ export function Playground() {
         </p>
       </header>
 
-      <div className="scroll-thin min-h-0 flex-1 overflow-y-auto px-6 py-5">
-        <div className="mx-auto flex max-w-3xl flex-col gap-6" aria-live="polite">
-          {conversation.turns.length === 0 && (
-            <div className="animate-fade-in py-16">
-              <div className="mb-2 font-mono text-[10.5px] uppercase tracking-[0.12em] text-muted-foreground">
+      <div className="scroll-thin min-h-0 flex-1 overflow-y-auto px-6 py-5" aria-live="polite">
+        {conversation.turns.length === 0 ? (
+          <div className="flex min-h-full items-center justify-center">
+            <div className="animate-fade-in max-w-xl pb-8 text-center">
+              <div className="mb-3 font-mono text-[10.5px] uppercase tracking-[0.12em] text-muted-foreground">
                 {who}
               </div>
               <h2 className="text-xl font-semibold tracking-tight">
-                Hi there 👋🏼 Chat as the merchant and watch the agents work.
+                Hi there 👋🏼 Ask away and watch the agents work.
               </h2>
-              <p className="mt-1.5 text-[14px] text-muted-foreground">
-                See which agent the router picks, which tools it calls, the chunks it retrieves and
-                the answer it lands on.
+              <p className="mt-2 text-[14px] text-muted-foreground">
+                Open the execution trace on any answer to see the router&apos;s plan, every tool call
+                and the chunks behind it.
               </p>
             </div>
-          )}
-          {conversation.turns.map((turn, i) => (
-            <Turn key={i} turn={turn} />
-          ))}
-          <div ref={end} />
-        </div>
+          </div>
+        ) : (
+          <div className="mx-auto flex max-w-3xl flex-col gap-6">
+            {conversation.turns.map((turn, i) => (
+              <Turn key={i} turn={turn} />
+            ))}
+            <div ref={end} />
+          </div>
+        )}
       </div>
 
       <footer className="border-t border-border px-6 py-3">

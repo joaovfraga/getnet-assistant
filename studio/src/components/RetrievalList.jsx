@@ -1,6 +1,6 @@
-import { CheckCircle2, CircleDashed, Scissors, TrendingDown } from "lucide-react";
+import { CheckCircle2, CircleDashed, Link2, Scissors, TrendingDown } from "lucide-react";
 import { DocCard } from "./ChainOfThought";
-import { safeHref } from "@/lib/links";
+import { safeHref, sourceParts } from "@/lib/links";
 
 // Search results of one call (US2), one collapsed card per result. Retrieved text, titles and
 // sections are React text nodes only (no Markdown, no HTML, no images). A result URL is a link
@@ -15,35 +15,57 @@ function Flag({ icon: Icon, children }) {
   );
 }
 
+const linkClass =
+  "text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+
+/** A URL as a link when it is http(s), otherwise as plain text (used for cited sources). */
 export function ResultUrl({ url }) {
   const href = safeHref(url);
   const cls = "break-all font-mono text-[11px]";
   if (!href) return <span className={`${cls} text-muted-foreground`}>{url}</span>;
   return (
-    <a
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-      className={`${cls} text-foreground underline decoration-muted-foreground/50 underline-offset-2 hover:decoration-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring`}
-    >
+    <a href={href} target="_blank" rel="noopener noreferrer" className={`${cls} ${linkClass}`}>
       {url}
     </a>
+  );
+}
+
+/** Where a result came from: "Getnet Brasil · site.getnet.com.br · PDF", linked to the URL when
+ * it is http(s). A URL that is not http(s) is shown as plain text, never as a link. */
+export function SourceLine({ url, sourceSite }) {
+  const href = safeHref(url);
+  const parts = sourceParts(url, sourceSite);
+  return (
+    <div className="flex min-w-0 items-start gap-1.5 text-[12px]">
+      <Link2 className="mt-0.5 size-3.5 shrink-0 text-muted-foreground" aria-hidden />
+      <div className="min-w-0">
+        {href ? (
+          <a href={href} title={url} target="_blank" rel="noopener noreferrer" className={linkClass}>
+            {parts.join(" · ")}
+          </a>
+        ) : (
+          <>
+            {parts.length > 0 && <span className="text-muted-foreground">{parts.join(" · ")} · </span>}
+            <span className="break-all font-mono text-[11px] text-muted-foreground">{url}</span>
+          </>
+        )}
+      </div>
+    </div>
   );
 }
 
 function Result({ result, kind }) {
   const knowledge = kind === "knowledge";
   const text = knowledge ? result.text : result.snippet;
-  const title = [result.title, knowledge ? result.section : null].filter(Boolean).join(" · ");
   return (
     <DocCard
       index={result.rank}
-      title={title || "(no title)"}
+      title={result.title || "(no title)"}
       aside={
         knowledge && typeof result.score === "number" ? (
           <span className="inline-flex items-center gap-1.5 font-mono text-[10.5px]">
             <span className="uppercase tracking-wider text-muted-foreground/60">score</span>
-            <span className="rounded bg-muted px-1.5 py-0.5 tabular-nums text-foreground">
+            <span className="rounded bg-background px-1.5 py-0.5 tabular-nums text-foreground">
               {result.score.toFixed(4)}
             </span>
           </span>
@@ -53,9 +75,9 @@ function Result({ result, kind }) {
         <>
           {knowledge &&
             (result.source_cited ? (
-              <Flag icon={CheckCircle2}>URL cited</Flag>
+              <Flag icon={CheckCircle2}>Source cited in the answer</Flag>
             ) : (
-              <Flag icon={CircleDashed}>URL not cited</Flag>
+              <Flag icon={CircleDashed}>Retrieved, source not cited</Flag>
             ))}
           {knowledge && result.below_threshold && (
             <Flag icon={TrendingDown}>Below relevance threshold</Flag>
@@ -65,10 +87,12 @@ function Result({ result, kind }) {
       }
       preview={text}
     >
-      <div className="flex flex-col gap-1">
-        <ResultUrl url={result.url} />
-        {knowledge && result.source_site && (
-          <div className="font-mono text-[11px] text-muted-foreground">{result.source_site}</div>
+      <div className="flex flex-col gap-1.5">
+        <SourceLine url={result.url} sourceSite={knowledge ? result.source_site : undefined} />
+        {knowledge && result.section && (
+          <div className="text-[12px] text-muted-foreground">
+            Section: <span className="text-foreground">{result.section}</span>
+          </div>
         )}
         {text ? (
           <p className="mt-1 whitespace-pre-wrap break-words text-[12.5px] leading-relaxed">{text}</p>

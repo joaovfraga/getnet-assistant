@@ -48,6 +48,14 @@ Every existing guarantee of specs 001 to 004 stays in force. The only backend ch
 - Q: What does the execution trace show, and in what order? → A: The exact step-by-step of what the response reports, as a numbered list visible with one click: router (plan headline; its fields on demand), one node per agent in step order (with "parallel with" and "planned, not run" when the response supports them), each tool call as a call/return pair (search results as collapsed cards), handoff (when present), answer (who wrote it, from `answer_origin` and the decision), guardrails of the whole request, the masking applied to the retrieved text shown (only when the turn searched) and the totals. No node claims an order, a stage or a cause that the response does not support. The assistant turn shows the trace between the merchant's message and the answer.
 - Q: Can a retrieved URL be a link? → A: Yes, only when it parses as an http or https URL; it opens in a new tab with `rel="noopener noreferrer"` and nothing is loaded from it automatically. Retrieved text stays plain text. Anything else stays plain text.
 
+### Session 2026-12-10 (Checkpoint 2 review, round 2)
+
+- Q: How are the sidebar boxes split? → A: Two boxes. "Merchant": the selector (two lines in the trigger and in each option: the ID on top, the trade name below in the muted color; `cliente2024` reads "Account does not exist") and the Customer Context behind one full-width "View merchant context" / "Hide merchant context" toggle. "Session", below it: the short conversation id with a copy icon (click to copy) and a "+" button, "New session", that starts a new, empty conversation for the same customer. Supersedes the "Conversation" row and the "New chat" button.
+- Q: How are the agents named in the trace, and how is it numbered? → A: Readable names everywhere (Router, Knowledge Agent, Customer Support Agent, Escalation Agent, Personality Agent), with the agent id as a small mono tag. One numbering (01, 02, …) with a kind label (ROUTER, AGENT, HANDOFF, ANSWER, GUARDRAILS); the plan step goes in the agent's meta ("plan step 2 · ran after step 1 and received its findings", "plan step 1 · in parallel with the Knowledge Agent").
+- Q: Are totals and the retrieved-text masking separate trace nodes? → A: No. Total latency and tokens are already in the turn's Metadata; the router and Personality Agent times sit on their own nodes; `request_id` and `trace_id` are a small footer under the expanded trace. The masking applied to the retrieved text shown is listed in the guardrails node.
+- Q: How are tool calls and search results shown? → A: Each call is grouped under a left border. A non-search call with no arguments says that the model sent none and the server sets the merchant (`user_id`); `null` values are muted. Searches are labeled "Search i of n" per agent and their return line adds the chunk count, how many come from sources cited in the answer and the top score. Results stay behind a "Show n results" toggle, collapsed by default. A result card has a gray header and a white body with the source ("Getnet Brasil · site.getnet.com.br · PDF", linked only when the URL is http or https), the section and the text.
+- Q: May failures use color? → A: Yes, only the scaffold's existing destructive token, for failed agents and tool calls whose status is not `ok`; success stays neutral. No new colors.
+
 ## User Scenarios & Testing *(mandatory)*
 
 Priorities are ordered so that work can stop after any story and leave a working Studio: US2 is
@@ -277,7 +285,8 @@ failing, including with the API down) and check that the session metrics count t
 - **FR-003**: The only intentional visual change MUST be one red accent, defined as a design token
   in both themes and used only for the primary button (Send); the active tab keeps the scaffold
   style and the product name never uses it (Checkpoint 2 review). No other new colors are
-  introduced; pass, fail and warning states use icons and text.
+  introduced; pass, fail and warning states use icons and text, and failures may also use the
+  scaffold's existing destructive token (Checkpoint 2 review, round 2).
 - **FR-004**: The interface MUST be entirely in English; the assistant's answers stay in the
   merchant's language.
 - **FR-005**: The product name MUST be plain text, with no logo. In the sidebar it keeps the
@@ -296,14 +305,15 @@ failing, including with the API down) and check that the session metrics count t
   that does not exist) and a free-text ID option. A free-text ID that exactly matches a simulated
   merchant resolves to that merchant; any other ID is sent as-is and the Studio states that it is
   an unknown account.
-- **FR-008**: The Customer Context panel MUST be collapsible and collapsed by default, showing one
-  line (trade name, segment, account status), and when expanded: products, receivables plan,
-  deposit bank, terminals (model, connection, signal, online, recent errors) and declined sales.
-  It lives in the sidebar, in one "Merchant" box with the customer selector and a "Conversation"
-  row (short conversation id, click to copy, and a "New chat" button that starts a new, empty
-  conversation for the same customer, as a customer change does). Its details are laid out for
-  the narrow sidebar (label/value rows and small items), all values taken from the projection
-  (Checkpoint 2 review).
+- **FR-008**: The Customer Context panel MUST be collapsible and collapsed by default behind one
+  "View merchant context" toggle, and when expanded: account (segment, account status), products,
+  receivables plan, deposit bank, terminals (model, connection, signal, online, recent errors) and
+  declined sales. It lives in the sidebar, in a "Merchant" box with the customer selector, whose
+  trigger and options show the ID with the trade name below it. A "Session" box below it shows
+  the short conversation id (click to copy) and a "New session" button that starts a new, empty
+  conversation for the same customer, as a customer change does. Its details are laid out for
+  the narrow sidebar (label/value rows and small cards), all values taken from the projection
+  (Checkpoint 2 review, rounds 1 and 2).
 - **FR-009**: The Customer Context data MUST be derived at build time from an allow-listed
   projection of the simulated merchant fixtures, MUST show only fields present in them, MUST be
   labeled as simulated merchant data, and MUST NOT duplicate the backend's data-generation logic
@@ -327,14 +337,17 @@ failing, including with the API down) and check that the session metrics count t
   tokens, agents of the same step shown as parallel; each tool call in order with name, arguments,
   status, latency and attempts; for each search call, its returned results in rank order (US2);
   guardrail findings; handoff; answer origin; stage timings; total latency and tokens; request_id
-  and trace_id. It is presented as a numbered step-by-step list built only from response fields:
-  router, each agent in step order (same-step agents labeled parallel, a step-2 agent noted as
-  having run after step 1 and received its findings, a planned agent without a report labeled
-  "planned, not run"), each tool call as a call/return pair, handoff (when present), answer
-  (model, fixed decline or acknowledgement text, or deterministic fallback), guardrails of the
-  whole request, masking applied to the retrieved text shown (only when the turn searched) and
-  totals. No item states an order, stage or cause the response does not support. In a turn, the
-  trace sits between the merchant's message and the answer (Checkpoint 2 review).
+  and trace_id. It is presented as a numbered step-by-step list built only from response fields,
+  with readable agent names: router, each agent in step order (same-step agents labeled parallel,
+  a step-2 agent noted as having run after step 1 and received its findings, a planned agent
+  without a report labeled "planned, not run"), each tool call as a call/return pair (search
+  results behind a per-call toggle), handoff (when present), answer (model, fixed decline or
+  acknowledgement text, or deterministic fallback) and guardrails of the whole request, including
+  the masking applied to the retrieved text shown. Stage timings sit on the router and answer
+  steps, total latency and tokens in the turn's Metadata, and request_id and trace_id in a footer
+  under the trace. No item states an order, stage or cause the response does not support. In a
+  turn, the trace sits between the merchant's message and the answer (Checkpoint 2 review,
+  rounds 1 and 2).
 - **FR-016**: The Studio MUST request retrieval detail (US2) and MUST work when it is absent.
 - **FR-017**: Retrieved text MUST be rendered as plain text, with no HTML rendering and no remote
   content loaded. A retrieved result URL MAY be a link only when it parses as an `http:` or

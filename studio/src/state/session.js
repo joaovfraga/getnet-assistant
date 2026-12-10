@@ -134,7 +134,7 @@ export function SessionProvider({ initialCustomer, post, children }) {
     dispatch(action);
   }, []);
 
-  // New chat: same customer, new empty conversation, through the customer-change path
+  // New session: same customer, new empty conversation, through the customer-change path
   const newChat = useCallback(() => {
     const action = {
       type: "customer",

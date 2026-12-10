@@ -16,7 +16,7 @@ function Stat({ label, value }) {
       <span className="text-[10px] uppercase tracking-wider text-muted-foreground">
         {label}
       </span>
-      <span className="font-mono text-sm font-semibold tabular-nums text-foreground">{value}</span>
+      <span className="font-sans text-base font-semibold tabular-nums text-foreground">{value}</span>
     </div>
   );
 }

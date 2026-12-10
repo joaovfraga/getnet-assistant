@@ -10,8 +10,18 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { NONEXISTENT_ID, customerOptions, resolveCustomer, validateId } from "@/lib/customers";
+import { cn } from "@/lib/utils";
 
 const FREE = "__free__";
+
+function TwoLines({ top, bottom, mono = true }) {
+  return (
+    <span className="flex min-w-0 flex-col items-start leading-tight">
+      <span className={cn("max-w-full truncate text-[13px] text-foreground", mono && "font-mono")}>{top}</span>
+      {bottom && <span className="max-w-full truncate text-[12px] text-muted-foreground">{bottom}</span>}
+    </span>
+  );
+}
 
 // Customer selector (FR-007): simulated merchants, the non-existent `cliente2024` and a typed
 // ID. A typed ID is validated with the API's rule before anything is sent, and never altered.
@@ -25,7 +35,11 @@ export function CustomerSelect({ customer, onChange }) {
   const resolved = resolveCustomer(customer.id);
   const selected = options.find((o) => o.kind !== "free" && o.id === customer.id);
   const triggerName =
-    customer.kind === "free" ? "Other ID" : customer.kind === "nonexistent" ? "does not exist" : selected?.label;
+    customer.kind === "free"
+      ? "Other ID"
+      : customer.kind === "nonexistent"
+        ? "Account does not exist"
+        : selected?.label;
 
   function choose(next) {
     if (next === FREE) onChange({ kind: "free", id: "" });
@@ -35,17 +49,13 @@ export function CustomerSelect({ customer, onChange }) {
   return (
     <div className="flex flex-col gap-2">
       <Select value={value} onValueChange={choose}>
-        <SelectTrigger aria-label="Customer" className="text-left">
-          {/* Explicit content: left-aligned, ID in mono, name muted, truncated together */}
+        <SelectTrigger aria-label="Customer" className="h-auto py-1.5 text-left [&>span]:line-clamp-none [&>span]:min-w-0">
+          {/* Two lines: the ID on top (mono), the trade name below (muted) */}
           <SelectValue>
-            <span className="flex min-w-0 items-baseline gap-1.5">
-              <span className="shrink-0 font-mono text-[13px]">
-                {customer.kind === "free" ? customer.id || "—" : customer.id}
-              </span>
-              {triggerName && (
-                <span className="min-w-0 truncate text-[12px] text-muted-foreground">{triggerName}</span>
-              )}
-            </span>
+            <TwoLines
+              top={customer.kind === "free" ? customer.id || "—" : customer.id}
+              bottom={triggerName}
+            />
           </SelectValue>
         </SelectTrigger>
         <SelectContent>
@@ -53,14 +63,18 @@ export function CustomerSelect({ customer, onChange }) {
             <SelectLabel>Simulated merchants</SelectLabel>
             {merchants.map((m) => (
               <SelectItem key={m.id} value={m.id}>
-                {m.id} · {m.label}
+                <TwoLines top={m.id} bottom={m.label} />
               </SelectItem>
             ))}
           </SelectGroup>
           <SelectGroup>
             <SelectLabel>Other</SelectLabel>
-            <SelectItem value={NONEXISTENT_ID}>{NONEXISTENT_ID} · does not exist</SelectItem>
-            <SelectItem value={FREE}>Other ID…</SelectItem>
+            <SelectItem value={NONEXISTENT_ID}>
+              <TwoLines top={NONEXISTENT_ID} bottom="Account does not exist" />
+            </SelectItem>
+            <SelectItem value={FREE}>
+              <TwoLines top="Other ID…" bottom="Type any customer ID" mono={false} />
+            </SelectItem>
           </SelectGroup>
         </SelectContent>
       </Select>

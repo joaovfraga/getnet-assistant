@@ -121,6 +121,15 @@ description: "Task list for 005-agent-studio (Getnet Agent Studio)"
 - [X] T045g Fixtures (a)–(g) in studio/src/test/fixtures.js; Vitest tests for the trace builders, `safeHref` and the New chat reducer path; Playground.test.jsx updates (trace before answer, empty state, pending line, New chat, answer link, javascript: URL not a link; Customer Context assertions in the sidebar)
 - [X] T045h Run `npm test`, `npm run build`, the quickstart §1 bundle check, `make test && make lint`; commit: `feat(studio): playground revisions from checkpoint 2 review`
 
+### Checkpoint 2 revisions, round 2 (review of 2026-12-10)
+
+- [X] T045i Amend spec.md (Clarifications "Session 2026-12-10 (Checkpoint 2 review, round 2)"; FR-003, FR-008, FR-015) and contracts/studio.md for the revisions below
+- [X] T045j Sidebar: "Merchant" box (selector with the ID above the trade name in the trigger and the options; Customer Context behind a full-width "View merchant context" toggle, "Simulated merchant data" note inside, Account section, terminals and declined sales as small label/value cards) and a separate "Session" box (short id with copy icon, "New session" button)
+- [X] T045k Trace: readable agent names and router headlines; one numbering with a kind label, agent title and id tag; plan step in the agent meta; no Totals or Retrieved text nodes (retrieval findings in Guardrails, ids in a footer); tool calls grouped with a left border, a no-arguments note, muted `null` values, failures in the destructive token; "Search i of n", return summary with chunks, cited sources and top score; results behind "Show n results"
+- [X] T045l Result cards: gray header, white body, no-wrap "Result N", source line ("Getnet Brasil · host · PDF", link only for http/https, `lib/links.js` `sourceParts`), section, flags "Source cited in the answer" / "Retrieved, source not cited"
+- [X] T045m Empty state centered with "Hi there 👋🏼 Ask away and watch the agents work."; Metadata values larger (sans, semibold, tabular)
+- [X] T045n Update trace.test.js, links.test.js and Playground.test.jsx; run `npm test` and `npm run build`
+
 ---
 
 ## ⏸ Checkpoint 2 — human approval required

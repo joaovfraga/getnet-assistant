@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { safeHref } from "./links";
+import { safeHref, sourceParts } from "./links";
 
 describe("safeHref", () => {
   it.each([
@@ -25,5 +25,29 @@ describe("safeHref", () => {
     42,
   ])("rejects %j", (value) => {
     expect(safeHref(value)).toBeNull();
+  });
+});
+
+describe("sourceParts", () => {
+  it("names the knowledge-base site, the host and PDFs", () => {
+    expect(sourceParts("https://site.getnet.com.br/wp-content/uploads/manual.PDF", "getnet_br")).toEqual([
+      "Getnet Brasil",
+      "site.getnet.com.br",
+      "PDF",
+    ]);
+    expect(sourceParts("https://site.getnet.com.br/duvidas/pix/", "getnet_br")).toEqual([
+      "Getnet Brasil",
+      "site.getnet.com.br",
+    ]);
+    expect(sourceParts("https://www.getnet.com/en/", "getnet_global")).toEqual([
+      "Getnet Global",
+      "www.getnet.com",
+    ]);
+  });
+
+  it("uses only the host for web results and ignores URLs that are not http(s)", () => {
+    expect(sourceParts("https://news.example/a", undefined)).toEqual(["news.example"]);
+    expect(sourceParts("javascript:alert(1)", undefined)).toEqual([]);
+    expect(sourceParts("not a url", "getnet_br")).toEqual(["Getnet Brasil"]);
   });
 });

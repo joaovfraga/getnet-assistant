@@ -26,24 +26,24 @@ export function Shell({ tab, onTab, controls, children }) {
     <div className="flex h-screen min-h-0 bg-background">
       <aside className="flex w-[284px] shrink-0 flex-col border-r border-border bg-surface">
         <div className="scroll-thin flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4">
-        <div className="flex items-baseline px-1 pt-1 select-none">
-          <span className="font-mono text-[15px] font-semibold tracking-tight text-foreground">
-            GETNET
-          </span>
-          <span className="font-mono text-[15px] text-muted-foreground">/agent-studio</span>
-        </div>
+          <div className="flex items-baseline px-1 pt-1 select-none">
+            <span className="font-mono text-[15px] font-semibold tracking-tight text-foreground">
+              GETNET
+            </span>
+            <span className="font-mono text-[15px] text-muted-foreground">/agent-studio</span>
+          </div>
 
-        <nav className="flex flex-col gap-1" aria-label="Studio sections">
-          <NavTab
-            active={tab === "playground"}
-            onClick={() => onTab("playground")}
-            icon={<MessageSquare className="size-4" aria-hidden />}
-          >
-            Playground
-          </NavTab>
-        </nav>
+          <nav className="flex flex-col gap-1" aria-label="Studio sections">
+            <NavTab
+              active={tab === "playground"}
+              onClick={() => onTab("playground")}
+              icon={<MessageSquare className="size-4" aria-hidden />}
+            >
+              Playground
+            </NavTab>
+          </nav>
 
-        {controls}
+          {controls}
         </div>
 
         <div className="shrink-0 px-4 pb-4 pt-2">
