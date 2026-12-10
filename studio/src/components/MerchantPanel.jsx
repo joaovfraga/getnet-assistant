@@ -15,7 +15,7 @@ function Box({ id, title, children }) {
   return (
     <section
       aria-labelledby={id}
-      className="flex flex-col gap-3 rounded-lg border border-border bg-background p-3"
+      className="flex flex-col gap-3 rounded-lg border border-border bg-background p-3 motion-safe:animate-fade-in"
     >
       <h2
         id={id}

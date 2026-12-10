@@ -144,15 +144,15 @@ description: "Task list for 005-agent-studio (Getnet Agent Studio)"
 
 **Independent Test**: open Scenarios, check 18 cards and 3 Recommended, filter by each capability, run a single-turn and a multi-turn scenario; `make test` runs the golden check.
 
-- [ ] T046 [US3] Create studio/src/data/scenarios.json: 18 entries per data-model.md §8 (`Scenario.messages`, `Scenario.capabilities`, `Scenario.recommended`, `Scenario.challenge`, `Scenario.golden_case_id`); the 10 challenge entries copy customer and exact message from `evals/golden_set.yaml` s01–s10; 8 capability scenarios listed in FR-031; capability tags and the 3 Recommended titles from contracts/studio.md §3
-- [ ] T047 [P] [US3] Create tests/unit/test_studio_scenarios.py: 18 entries, 3 `recommended`, 10 `challenge` whose `messages[0]` equals the golden case message for `golden_case_id`, capabilities within the allowed tags (FR-032, D6)
-- [ ] T048 [P] [US3] Create studio/src/lib/scenarios.js: filter by capability, next suggestion from `Conversation.scenario.nextIndex` (data-model.md §6) until messages are exhausted
-- [ ] T049 [US3] Extend studio/src/state/session.js with `runScenario` (new conversation for the scenario's customer, sends `messages[0]`) and suggestion advance; suggestions disabled while pending (FR-014, FR-034, FR-035)
-- [ ] T050 [P] [US3] Create studio/src/lib/scenarios.test.js and extend studio/src/state/session.test.js: filtering, running starts a new conversation even mid-conversation, suggestions offered after each answer then exhausted
-- [ ] T051 [US3] Create studio/src/pages/Scenarios.jsx: cards (customer, message, expected, capabilities, Run), Recommended highlight, capability filter, "starting points" note, one-line description (FR-033–FR-036)
-- [ ] T052 [US3] Create studio/src/pages/Scenarios.test.jsx: 18 cards, 3 marked Recommended, each card shows customer, message, expected behavior, capabilities and Run; the "starting points" note is present (US3 sc1–sc3, sc7)
-- [ ] T053 [US3] Add the Scenarios tab in studio/src/App.jsx (Run switches to Playground) and the one-click suggestion in studio/src/pages/Playground.jsx
-- [ ] T054 [US3] Run `make test && make lint && (cd studio && npm test && npm run build)`, then commit: `feat(studio): guided scenarios with golden-set check`
+- [x] T046 [US3] Create studio/src/data/scenarios.json: 18 entries per data-model.md §8 (`Scenario.messages`, `Scenario.capabilities`, `Scenario.recommended`, `Scenario.challenge`, `Scenario.golden_case_id`); the 10 challenge entries copy customer and exact message from `evals/golden_set.yaml` s01–s10; 8 capability scenarios listed in FR-031; capability tags and the 3 Recommended titles from contracts/studio.md §3
+- [x] T047 [P] [US3] Create tests/unit/test_studio_scenarios.py: 18 entries, 3 `recommended`, 10 `challenge` whose `messages[0]` equals the golden case message for `golden_case_id`, capabilities within the allowed tags (FR-032, D6)
+- [x] T048 [P] [US3] Create studio/src/lib/scenarios.js: filter by capability, next suggestion from `Conversation.scenario.nextIndex` (data-model.md §6) until messages are exhausted
+- [x] T049 [US3] Extend studio/src/state/session.js with `runScenario` (new conversation for the scenario's customer, sends `messages[0]`) and suggestion advance; suggestions disabled while pending (FR-014, FR-034, FR-035)
+- [x] T050 [P] [US3] Create studio/src/lib/scenarios.test.js and extend studio/src/state/session.test.js: filtering, running starts a new conversation even mid-conversation, suggestions offered after each answer then exhausted
+- [x] T051 [US3] Create studio/src/pages/Scenarios.jsx: cards (customer, message, expected, capabilities, Run), Recommended highlight, capability filter, "starting points" note, one-line description (FR-033–FR-036)
+- [x] T052 [US3] Create studio/src/pages/Scenarios.test.jsx: 18 cards, 3 marked Recommended, each card shows customer, message, expected behavior, capabilities and Run; the "starting points" note is present (US3 sc1–sc3, sc7)
+- [x] T053 [US3] Add the Scenarios tab in studio/src/App.jsx (Run switches to Playground) and the one-click suggestion in studio/src/pages/Playground.jsx
+- [X] T054 [US3] Run `make test && make lint && (cd studio && npm test && npm run build)`, then commit: `feat(studio): guided scenarios with golden-set check`
 
 ---
 

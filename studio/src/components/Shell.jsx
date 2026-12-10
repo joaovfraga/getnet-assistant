@@ -1,4 +1,4 @@
-import { MessageSquare } from "lucide-react";
+import { ListChecks, MessageSquare } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { cn } from "@/lib/utils";
 
@@ -9,7 +9,7 @@ function NavTab({ active, onClick, icon, children }) {
       onClick={onClick}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+        "flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         active
           ? "bg-primary text-primary-foreground"
           : "text-muted-foreground hover:bg-accent hover:text-foreground",
@@ -40,6 +40,13 @@ export function Shell({ tab, onTab, controls, children }) {
               icon={<MessageSquare className="size-4" aria-hidden />}
             >
               Playground
+            </NavTab>
+            <NavTab
+              active={tab === "scenarios"}
+              onClick={() => onTab("scenarios")}
+              icon={<ListChecks className="size-4" aria-hidden />}
+            >
+              Scenarios
             </NavTab>
           </nav>
 

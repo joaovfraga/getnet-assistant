@@ -10,11 +10,15 @@ import {
   useRef,
 } from "react";
 import { postChat } from "@/api/client";
+import { resolveCustomer } from "@/lib/customers";
 import { buildHistory } from "@/lib/history";
+import { SCENARIOS, findScenario } from "@/lib/scenarios";
 import { uuidv4 } from "@/lib/utils";
 
-export function newConversation(customer, id = uuidv4()) {
-  return { id, customer, turns: [], pending: false };
+export function newConversation(customer, id = uuidv4(), scenario = null) {
+  const conversation = { id, customer, turns: [], pending: false };
+  // A scenario conversation tracks the next message to offer (data-model §6)
+  return scenario ? { ...conversation, scenario } : conversation;
 }
 
 export function initialState(customer) {
@@ -39,11 +43,15 @@ export function sessionReducer(state, action) {
     case "customer": {
       // A change of customer always starts a new, empty conversation (FR-012). The id comes
       // in the action so the reducer stays pure.
+      // A scenario run takes the same path, with `force` and the scenario to follow.
       if (action.customer.id === state.conversation.customer.id && !action.force) {
         // Same ID (for example typed, then picked from the list): same conversation
         return { ...state, conversation: { ...state.conversation, customer: action.customer } };
       }
-      return { ...state, conversation: newConversation(action.customer, action.conversationId) };
+      return {
+        ...state,
+        conversation: newConversation(action.customer, action.conversationId, action.scenario),
+      };
     }
     case "sent": {
       const conversation = state.conversation;
@@ -54,6 +62,10 @@ export function sessionReducer(state, action) {
           ...conversation,
           pending: true,
           turns: [...conversation.turns, { message: action.message, execution: null }],
+          // A scenario message was sent: the next one becomes the suggestion
+          ...(action.advance && conversation.scenario
+            ? { scenario: { ...conversation.scenario, nextIndex: conversation.scenario.nextIndex + 1 } }
+            : {}),
         },
       };
     }
@@ -86,13 +98,14 @@ export function sessionReducer(state, action) {
 export async function sendMessage(
   { getState, dispatch, post = postChat, now = () => Date.now(), makeId = uuidv4 },
   message,
+  { advance = false } = {},
 ) {
   const { conversation } = getState();
   const text = typeof message === "string" ? message.trim() : "";
   if (!text || conversation.pending) return false;
   const history = buildHistory(conversation.turns);
   const sentAt = now();
-  dispatch({ type: "sent", conversationId: conversation.id, message: text });
+  dispatch({ type: "sent", conversationId: conversation.id, message: text, advance });
   const outcome = await post({ message: text, user_id: conversation.customer.id, history });
   dispatch({
     type: "settled",
@@ -109,6 +122,37 @@ export async function sendMessage(
   return true;
 }
 
+/**
+ * Send the scenario's next message (`scenario.nextIndex`) in the current conversation and move
+ * the suggestion on. Returns false, sending nothing, while a reply is pending (FR-014) or when the
+ * messages are exhausted.
+ */
+export function sendSuggestion(store, scenarios = SCENARIOS) {
+  const { conversation } = store.getState();
+  const ref = conversation.scenario;
+  const scenario = ref ? findScenario(ref.id, scenarios) : null;
+  const message = scenario?.messages[ref.nextIndex];
+  if (message === undefined || conversation.pending) return Promise.resolve(false);
+  return sendMessage(store, message, { advance: true });
+}
+
+/**
+ * Run a scenario (US3 sc4): a new, empty conversation for the scenario's customer, through the
+ * customer-change path, then its first message. Works even while another reply is pending: that
+ * reply is counted but not appended (FR-012).
+ */
+export function runScenario(store, scenario, conversationId = uuidv4()) {
+  const { kind } = resolveCustomer(scenario.customer);
+  store.dispatch({
+    type: "customer",
+    customer: { kind, id: scenario.customer },
+    conversationId,
+    force: true,
+    scenario: { id: scenario.id, nextIndex: 0 },
+  });
+  return sendSuggestion(store, [scenario]);
+}
+
 const SessionContext = createContext(null);
 
 export function SessionProvider({ initialCustomer, post, children }) {
@@ -116,18 +160,21 @@ export function SessionProvider({ initialCustomer, post, children }) {
   const ref = useRef(state);
   ref.current = state;
 
-  const send = useCallback(
-    (message) => {
-      const getState = () => ref.current;
-      // Keep `ref` current between the two dispatches, before React re-renders
-      const tracked = (action) => {
+  // Keep `ref` current between dispatches, before React re-renders
+  const store = useMemo(
+    () => ({
+      getState: () => ref.current,
+      dispatch: (action) => {
         ref.current = sessionReducer(ref.current, action);
         dispatch(action);
-      };
-      return sendMessage({ getState, dispatch: tracked, ...(post ? { post } : {}) }, message);
-    },
+      },
+      ...(post ? { post } : {}),
+    }),
     [post],
   );
+  const send = useCallback((message) => sendMessage(store, message), [store]);
+  const suggest = useCallback(() => sendSuggestion(store), [store]);
+  const run = useCallback((scenario) => runScenario(store, scenario), [store]);
   const setCustomer = useCallback((customer) => {
     const action = { type: "customer", customer, conversationId: uuidv4() };
     ref.current = sessionReducer(ref.current, action);
@@ -147,8 +194,8 @@ export function SessionProvider({ initialCustomer, post, children }) {
   }, []);
 
   const value = useMemo(
-    () => ({ state, send, setCustomer, newChat }),
-    [state, send, setCustomer, newChat],
+    () => ({ state, send, setCustomer, newChat, runScenario: run, sendSuggestion: suggest }),
+    [state, send, setCustomer, newChat, run, suggest],
   );
   return createElement(SessionContext.Provider, { value }, children);
 }

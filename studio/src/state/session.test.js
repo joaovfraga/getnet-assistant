@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { initialState, sendMessage, sessionReducer } from "./session";
+import { initialState, runScenario, sendMessage, sendSuggestion, sessionReducer } from "./session";
 import { fullResponse } from "@/test/fixtures";
 
 const merchant = { kind: "merchant", id: "cliente1988" };
@@ -134,5 +134,109 @@ describe("session", () => {
     const post = vi.fn();
     expect(await sendMessage({ ...s, post }, "   ")).toBe(false);
     expect(post).not.toHaveBeenCalled();
+  });
+});
+
+describe("scenarios in the session", () => {
+  const scenario = {
+    id: "multi",
+    customer: "cliente3003",
+    messages: ["m1", "m2", "m3"],
+  };
+  const list = [scenario];
+
+  it("runs a scenario: new conversation for its customer, sends messages[0]", async () => {
+    const s = store();
+    const post = vi.fn().mockResolvedValue(ok());
+    await runScenario({ ...s, post }, scenario, "conv-scn");
+    expect(post).toHaveBeenCalledTimes(1);
+    expect(post.mock.calls[0][0]).toEqual({ message: "m1", user_id: "cliente3003", history: [] });
+    expect(s.state.conversation).toMatchObject({
+      id: "conv-scn",
+      customer: { kind: "merchant", id: "cliente3003" },
+      scenario: { id: "multi", nextIndex: 1 },
+      pending: false,
+    });
+    expect(s.state.conversation.turns.map((t) => t.message)).toEqual(["m1"]);
+  });
+
+  it("uses the non-existent preset for cliente2024", async () => {
+    const s = store();
+    await runScenario({ ...s, post: vi.fn().mockResolvedValue(ok()) }, { ...scenario, customer: "cliente2024" }, "c");
+    expect(s.state.conversation.customer).toEqual({ kind: "nonexistent", id: "cliente2024" });
+  });
+
+  it("starts a new conversation even mid-conversation, even for the same customer", async () => {
+    const s = store(merchant);
+    await sendMessage({ ...s, post: vi.fn().mockResolvedValue(ok()) }, "q1");
+    const reply = deferred();
+    const pendingSend = sendMessage({ ...s, post: () => reply.promise }, "q2");
+    expect(s.state.conversation.pending).toBe(true);
+
+    const post = vi.fn().mockResolvedValue(ok());
+    await runScenario({ ...s, post }, { ...scenario, customer: "cliente1988" }, "conv-scn");
+    expect(post).toHaveBeenCalledTimes(1); // not blocked by the old pending reply
+    expect(s.state.conversation.id).toBe("conv-scn");
+    expect(s.state.conversation.turns.map((t) => t.message)).toEqual(["m1"]);
+
+    reply.resolve(ok());
+    await pendingSend;
+    expect(s.state.conversation.turns.map((t) => t.message)).toEqual(["m1"]); // stale, not appended
+    expect(s.state.executions).toHaveLength(3);
+  });
+
+  it("offers each next message after an answer, with history, until exhausted", async () => {
+    const s = store();
+    const post = vi
+      .fn()
+      .mockResolvedValueOnce(ok({ answer: "a1" }))
+      .mockResolvedValueOnce(ok({ answer: "a2" }))
+      .mockResolvedValueOnce(ok({ answer: "a3" }));
+    await runScenario({ ...s, post }, scenario, "conv-scn");
+    expect(await sendSuggestion({ ...s, post }, list)).toBe(true);
+    expect(s.state.conversation.scenario.nextIndex).toBe(2);
+    expect(await sendSuggestion({ ...s, post }, list)).toBe(true);
+    expect(s.state.conversation.scenario.nextIndex).toBe(3);
+    expect(post.mock.calls[2][0]).toMatchObject({
+      message: "m3",
+      history: [
+        { role: "user", content: "m1" },
+        { role: "assistant", content: "a1" },
+        { role: "user", content: "m2" },
+        { role: "assistant", content: "a2" },
+      ],
+    });
+    // Exhausted: nothing more to send
+    expect(await sendSuggestion({ ...s, post }, list)).toBe(false);
+    expect(post).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not send or advance a suggestion while a reply is pending", async () => {
+    const s = store();
+    const reply = deferred();
+    const post = vi.fn(() => reply.promise);
+    const running = runScenario({ ...s, post }, scenario, "conv-scn");
+    expect(s.state.conversation.pending).toBe(true);
+    expect(await sendSuggestion({ ...s, post }, list)).toBe(false);
+    expect(s.state.conversation.scenario.nextIndex).toBe(1);
+    expect(post).toHaveBeenCalledTimes(1);
+    reply.resolve(ok());
+    await running;
+  });
+
+  it("a typed message keeps the suggestion where it was", async () => {
+    const s = store();
+    const post = vi.fn().mockResolvedValue(ok());
+    await runScenario({ ...s, post }, scenario, "conv-scn");
+    await sendMessage({ ...s, post }, "my own question");
+    expect(s.state.conversation.scenario.nextIndex).toBe(1);
+  });
+
+  it("a customer change or new session drops the scenario", async () => {
+    const s = store();
+    await runScenario({ ...s, post: vi.fn().mockResolvedValue(ok()) }, scenario, "conv-scn");
+    s.dispatch({ type: "customer", customer: other, conversationId: "conv-2" });
+    expect(s.state.conversation.scenario).toBeUndefined();
+    expect(await sendSuggestion(s, list)).toBe(false);
   });
 });
