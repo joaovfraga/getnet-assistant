@@ -25,17 +25,17 @@ description: "Task list for 005-agent-studio (Getnet Agent Studio)"
 
 **Purpose**: the Studio builds, tests and starts in Docker after any later phase (SC-010).
 
-- [ ] T001 Add dev dependencies `vitest`, `@testing-library/react`, `jsdom` and the scripts `test` (`vitest run`), `predev`, `prebuild`, `pretest` (all `node scripts/project-merchants.mjs`) in studio/package.json, updating studio/package-lock.json (research D5, D6; contracts/studio.md §4)
-- [ ] T002 [P] Create the projection script studio/scripts/project-merchants.mjs: read `../data/mock/merchants.json`, write studio/src/generated/merchants.json with only the allow-listed fields of data-model.md §5 Customer (`Customer.receivables_plan`, `Customer.terminals`, `Customer.declined_sales` and the excluded fields list); omit fields absent in the fixture; exit non-zero if the input is missing
-- [ ] T003 [P] Add `src/generated/` to studio/.gitignore
-- [ ] T004 Update studio/vite.config.js: `server.port` 5173 and `server.proxy` for `/v1`, `/healthz`, `/readyz` → `http://localhost:8000`; alias `@reports` → `../evals/reports`; `server.fs.allow` limited to `studio/`, `evals/reports/baseline.json`, `evals/reports/final.json`; Vitest `test.environment: "jsdom"` (research D4, D5; contracts/studio.md §1, §4)
-- [ ] T005 [P] Remove studio/src/components/ShareDialog.jsx and studio/src/lib/runExport.js and every import or control that uses them (keep the copy-answer button) in studio/src/App.jsx and studio/src/components/*.jsx (FR-018, R7)
-- [ ] T006 [P] Create studio/nginx.conf: serve the SPA (`try_files … /index.html`), proxy `/v1`, `/healthz`, `/readyz` → `http://api:8000` with `proxy_read_timeout 60s` (research D4)
-- [ ] T007 [P] Create studio/Dockerfile: Node 20 build stage (repo-root context; copy `studio/`, `data/mock/merchants.json`, `evals/reports/baseline.json`, `evals/reports/final.json`; `npm ci`; `npm run build`) → `nginx:alpine` stage with only `dist/` and nginx.conf (research D5)
-- [ ] T008 [P] Create studio/Dockerfile.dockerignore: ignore everything except `studio/**` (minus `node_modules`, `dist`, `.env*`), `data/mock/merchants.json`, `evals/reports/baseline.json`, `evals/reports/final.json` (contracts/studio.md §4); root Dockerfile and .dockerignore unchanged
-- [ ] T009 Add a `studio` service to docker-compose.yml: build context `.`, dockerfile `studio/Dockerfile`, port `3000:80`, `depends_on: api`; existing services unchanged (FR-041)
-- [ ] T010 Verify: `cd studio && npm ci && npm run build` succeeds (projection runs first) and `docker compose build studio` succeeds
-- [ ] T011 Run `make test && make lint`, then commit: `chore(studio): add test tooling, dev proxy, merchant projection and studio container`
+- [X] T001 Add dev dependencies `vitest`, `@testing-library/react`, `jsdom` and the scripts `test` (`vitest run`), `predev`, `prebuild`, `pretest` (all `node scripts/project-merchants.mjs`) in studio/package.json, updating studio/package-lock.json (research D5, D6; contracts/studio.md §4)
+- [X] T002 [P] Create the projection script studio/scripts/project-merchants.mjs: read `../data/mock/merchants.json`, write studio/src/generated/merchants.json with only the allow-listed fields of data-model.md §5 Customer (`Customer.receivables_plan`, `Customer.terminals`, `Customer.declined_sales` and the excluded fields list); omit fields absent in the fixture; exit non-zero if the input is missing
+- [X] T003 [P] Add `src/generated/` to studio/.gitignore
+- [X] T004 Update studio/vite.config.js: `server.port` 5173 and `server.proxy` for `/v1`, `/healthz`, `/readyz` → `http://localhost:8000`; alias `@reports` → `../evals/reports`; `server.fs.allow` limited to `studio/`, `evals/reports/baseline.json`, `evals/reports/final.json`; Vitest `test.environment: "jsdom"` (research D4, D5; contracts/studio.md §1, §4)
+- [X] T005 [P] Remove studio/src/components/ShareDialog.jsx and studio/src/lib/runExport.js and every import or control that uses them (keep the copy-answer button) in studio/src/App.jsx and studio/src/components/*.jsx (FR-018, R7)
+- [X] T006 [P] Create studio/nginx.conf: serve the SPA (`try_files … /index.html`), proxy `/v1`, `/healthz`, `/readyz` → `http://api:8000` with `proxy_read_timeout 60s` (research D4)
+- [X] T007 [P] Create studio/Dockerfile: Node 20 build stage (repo-root context; copy `studio/`, `data/mock/merchants.json`, `evals/reports/baseline.json`, `evals/reports/final.json`; `npm ci`; `npm run build`) → `nginx:alpine` stage with only `dist/` and nginx.conf (research D5)
+- [X] T008 [P] Create studio/Dockerfile.dockerignore: ignore everything except `studio/**` (minus `node_modules`, `dist`, `.env*`), `data/mock/merchants.json`, `evals/reports/baseline.json`, `evals/reports/final.json` (contracts/studio.md §4); root Dockerfile and .dockerignore unchanged
+- [X] T009 Add a `studio` service to docker-compose.yml: build context `.`, dockerfile `studio/Dockerfile`, port `3000:80`, `depends_on: api`; existing services unchanged (FR-041)
+- [X] T010 Verify: `cd studio && npm ci && npm run build` succeeds (projection runs first) and `docker compose build studio` succeeds
+- [X] T011 Run `make test && make lint`, then commit: `chore(studio): add test tooling, dev proxy, merchant projection and studio container`
 
 **Checkpoint**: Studio scaffold builds and is served on :3000 via Compose.
 

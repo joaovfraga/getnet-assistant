@@ -1,4 +1,4 @@
-# docker compose up --build  =>  qdrant (healthy) -> ingest (completed) -> api
+# docker compose up --build  =>  qdrant (healthy) -> ingest (completed) -> api -> studio
 name: getnet-assistant
 
 x-app: &app
@@ -49,6 +49,18 @@ services:
         condition: service_healthy
       ingest:
         condition: service_completed_successfully
+
+  # Spec 005: Getnet Agent Studio (nginx serving the built app, proxying /v1 /healthz /readyz to api)
+  studio:
+    build:
+      context: .
+      dockerfile: studio/Dockerfile
+    image: getnet-agent-studio:local
+    restart: unless-stopped
+    ports:
+      - "3000:80"
+    depends_on:
+      - api
 
 volumes:
   qdrant_data:

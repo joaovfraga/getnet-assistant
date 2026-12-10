@@ -1,11 +1,10 @@
 import { useState } from "react";
-import { Check, ChevronRight, Copy, Gauge, Share2 } from "lucide-react";
+import { Check, ChevronRight, Copy, Gauge } from "lucide-react";
 import {
   Collapsible,
   CollapsibleContent,
   CollapsibleTrigger,
 } from "@/components/ui/collapsible";
-import { ShareDialog } from "./ShareDialog";
 import { cn, formatMs } from "@/lib/utils";
 
 const actionBtn =
@@ -25,11 +24,9 @@ function Stat({ label, value }) {
 export function TokenMeta({ tokens, model, ms, run }) {
   const [open, setOpen] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [shareOpen, setShareOpen] = useState(false);
   const hasTokens = tokens && typeof tokens.total_tokens === "number";
 
-  const canShare =
-    run && run.prompt != null && run.sessionId != null && run.agent != null;
+  const canCopy = run && run.answer != null;
 
   if (!hasTokens && !model && ms === undefined) return null;
 
@@ -60,7 +57,7 @@ export function TokenMeta({ tokens, model, ms, run }) {
           )}
         </CollapsibleTrigger>
 
-        {canShare && (
+        {canCopy && (
           <div className="flex items-center gap-0.5 opacity-0 transition-opacity duration-150 group-hover/turn:opacity-100 pointer-events-none group-hover/turn:pointer-events-auto">
             <button
               type="button"
@@ -70,15 +67,6 @@ export function TokenMeta({ tokens, model, ms, run }) {
               className={actionBtn}
             >
               {copied ? <Check className="size-3.5" /> : <Copy className="size-3.5" />}
-            </button>
-            <button
-              type="button"
-              onClick={() => setShareOpen(true)}
-              aria-label="Share run"
-              title="Share run"
-              className={actionBtn}
-            >
-              <Share2 className="size-3.5" />
             </button>
           </div>
         )}
@@ -97,10 +85,6 @@ export function TokenMeta({ tokens, model, ms, run }) {
           {model && <Stat label="Model" value={model} />}
         </div>
       </CollapsibleContent>
-
-      {canShare && (
-        <ShareDialog run={run} open={shareOpen} onClose={() => setShareOpen(false)} />
-      )}
     </Collapsible>
   );
 }

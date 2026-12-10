@@ -1,0 +1,13 @@
+# Inputs of the Studio image (context = repository root). Allow-list: ignore everything, then
+# re-include only the Studio sources and the three data files the build reads.
+**
+
+!studio/**
+studio/node_modules
+studio/dist
+studio/.env*
+studio/src/generated
+
+!data/mock/merchants.json
+!evals/reports/baseline.json
+!evals/reports/final.json

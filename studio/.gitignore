@@ -2,3 +2,6 @@ node_modules/
 dist/
 .env*
 !.env.example
+
+# Build-time projection of data/mock/merchants.json (scripts/project-merchants.mjs)
+src/generated/
