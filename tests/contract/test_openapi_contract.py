@@ -1,4 +1,21 @@
-"""The served API and the router schema match the current design contracts (specs/004)."""
+"""The served API and the router schema match the current design contracts.
+
+Spec 005 (research R3, FR-043) moved the OpenAPI contract to `specs/005-agent-studio/contracts`
+(API 0.5.0). Documented changes to this module, each additive, none weakened:
+
+- `design` reads the 005 `openapi.yaml`; the router decision schema is still read from 004,
+  where it lives unchanged (005 does not touch the router).
+- `test_version_has_one_source` expects 0.5.0 instead of 0.4.0: the version is the only changed
+  value of an existing field.
+- `test_required_fields_match` also covers the four new schemas (`RetrievalDetail`,
+  `KnowledgeHit`, `WebResult`, `RetrievalFinding`).
+- New `test_new_fields_are_optional`: `ChatRequest.include_retrieval`, `ToolCallRecord.retrieval`
+  and `ChatResponse.retrieval_findings` exist in both contracts and are in no `required` set
+  (`ToolCallRecord` uses `json_schema_serialization_defaults_required`, so this is checked on the
+  served schema too).
+- New `test_existing_schemas_unchanged_since_004`: every `required` set and every enum of the 004
+  schemas is identical in the 005 contract (enums compared on the 004 property paths).
+"""
 
 import json
 
@@ -9,7 +26,8 @@ from getnet_assistant import __version__
 from getnet_assistant.graph.state import RouterDecision
 from tests.conftest import ROOT
 
-CONTRACTS = ROOT / "specs" / "004-evaluation-observability" / "contracts"
+CONTRACTS = ROOT / "specs" / "005-agent-studio" / "contracts"
+CONTRACTS_004 = ROOT / "specs" / "004-evaluation-observability" / "contracts"
 
 
 @pytest.fixture(scope="module")
@@ -81,6 +99,10 @@ def _required(spec, name):
         "GuardrailFinding",
         "HistoryItem",
         "HandoffView",
+        "RetrievalDetail",
+        "KnowledgeHit",
+        "WebResult",
+        "RetrievalFinding",
     ],
 )
 def test_required_fields_match(design, served, name):
@@ -112,7 +134,7 @@ def test_paths_and_status_codes(design, served):
 
 
 def test_router_decision_schema_matches_contract():
-    design = json.loads((CONTRACTS / "router-decision.schema.json").read_text(encoding="utf-8"))
+    design = json.loads((CONTRACTS_004 / "router-decision.schema.json").read_text(encoding="utf-8"))
     served = RouterDecision.model_json_schema()
     assert set(served["properties"]) == set(design["properties"])
     assert set(served["required"]) == set(design["required"])
@@ -127,5 +149,39 @@ def test_router_decision_schema_matches_contract():
 
 
 def test_version_has_one_source(design, served):
-    """SC-010, research R14: served version = `__version__` = contract version (0.4.0)."""
-    assert served["info"]["version"] == __version__ == design["info"]["version"] == "0.4.0"
+    """SC-010, research R14: served version = `__version__` = contract version (spec 005: 0.5.0,
+    was 0.4.0)."""
+    assert served["info"]["version"] == __version__ == design["info"]["version"] == "0.5.0"
+
+
+NEW_OPTIONAL_FIELDS = [
+    ("ChatRequest", "include_retrieval"),
+    ("ToolCallRecord", "retrieval"),
+    ("ChatResponse", "retrieval_findings"),
+]
+
+
+@pytest.mark.parametrize(("name", "field"), NEW_OPTIONAL_FIELDS)
+def test_new_fields_are_optional(design, served, name, field):
+    """Spec 005 (D1, R3): the three new properties exist and are never required."""
+    for spec in (design, served):
+        schema = _components(spec)[name]
+        assert field in schema["properties"]
+        assert field not in schema.get("required", [])
+
+
+@pytest.fixture(scope="module")
+def design_004():
+    return yaml.safe_load((CONTRACTS_004 / "openapi.yaml").read_text(encoding="utf-8"))
+
+
+def test_existing_schemas_unchanged_since_004(design, design_004):
+    """Spec 005 (FR-043): only the version and additive schema changed."""
+    old, new = _components(design_004), _components(design)
+    assert set(old) <= set(new)
+    for name in old:
+        assert set(new[name].get("required", [])) == set(old[name].get("required", [])), name
+        old_enums = _enums(design_004, old[name])
+        new_enums = _enums(design, new[name])
+        assert {path: new_enums.get(path) for path in old_enums} == old_enums, name
+    assert set(design["paths"]) == set(design_004["paths"])

@@ -12,6 +12,10 @@ answer check. Knowledge base and web results are never masked (FR-012, FR-014).
 Spec 004 (research R13): after the unchanged budget check, a call to a tool whose executed calls
 reached its `max_calls` is not run. It gets a `search_limit_reached` tool message and a
 `budget_exceeded` record that counts toward the budget; it adds no source and no `ToolRun`.
+
+Spec 005 (research R1): each executed search call's result (after `FINDINGS_KEY` is popped, so
+exactly what the model saw) is also kept on `LoopOutcome.retrieval`, unconditionally and
+read-only. Only the response builder reads it, and only when the client asks for it.
 """
 
 from __future__ import annotations
@@ -35,6 +39,7 @@ from getnet_assistant.graph.state import (
     GraphState,
     HandoffResult,
     HistoryTurn,
+    RetrievalCapture,
     Source,
     TokenUsage,
     ToolCallRecord,
@@ -52,6 +57,7 @@ UNTRUSTED_NOTICE = (
 )
 DIGEST_CHARS = 4000
 BUDGET_MESSAGE = "Not executed: the tool-call budget for this agent is used up."
+SEARCH_TOOLS = frozenset({"search_knowledge_base", "web_search"})
 
 
 def limit_result(limit: int) -> dict[str, Any]:
@@ -112,6 +118,7 @@ class LoopOutcome:
     error: str | None = None  # model failure code (timeout, model_error, ...)
     guardrails: list[GuardrailFinding] = field(default_factory=list)
     handoff: HandoffResult | None = None  # set by the escalation classify, from tool runs
+    retrieval: list[RetrievalCapture] = field(default_factory=list)  # spec 005, read-only
 
 
 def _text(message: BaseMessage) -> str:
@@ -258,6 +265,12 @@ async def run_tool_loop(
                 )
             )
             outcome.runs.append(ToolRun(name=call["name"], status=status, result=result))
+            if tool is not None and tool.name in SEARCH_TOOLS:
+                outcome.retrieval.append(
+                    RetrievalCapture(
+                        call_index=len(outcome.tool_calls) - 1, tool=tool.name, result=result
+                    )
+                )
             if status == "ok" and tool is not None:
                 for source in tool.sources(result):
                     if all(s.url != source.url for s in outcome.sources):
@@ -323,6 +336,7 @@ async def run_specialist(
             latency_ms=int((time.perf_counter() - started) * 1000),
             error=error,
             handoff=outcome.handoff if status != "failed" else None,
+            retrieval=outcome.retrieval,
         )
     except Exception as exc:  # the node never raises (FR-021)
         result = AgentResult(
@@ -334,5 +348,6 @@ async def run_specialist(
             usage=outcome.usage if outcome else None,
             latency_ms=int((time.perf_counter() - started) * 1000),
             error=describe_error(exc),
+            retrieval=outcome.retrieval if outcome else [],
         )
     return {"findings": [result], "guardrails": outcome.guardrails if outcome else []}

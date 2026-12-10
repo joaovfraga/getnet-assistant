@@ -213,6 +213,18 @@ class HandoffResult(BaseModel):
     created: bool
 
 
+class RetrievalCapture(BaseModel):
+    """Spec 005 (data-model §4, research R1): what one executed search call returned to the
+    model, kept read-only for the opt-in response detail. Never read by prompts, sources, the
+    digest or logs. `call_index` points into `AgentResult.tool_calls`."""
+
+    model_config = ConfigDict(frozen=True)
+
+    call_index: int = Field(ge=0)
+    tool: str
+    result: dict[str, Any]
+
+
 class AgentResult(BaseModel):
     agent: AgentName
     step: int = Field(ge=1, le=MAX_STEPS)
@@ -224,6 +236,8 @@ class AgentResult(BaseModel):
     latency_ms: int = Field(default=0, ge=0)
     error: str | None = None
     handoff: HandoffResult | None = None  # escalation only, set from tool runs (spec 003)
+    # Spec 005: internal, never in the response schema as such (see api/models.py)
+    retrieval: list[RetrievalCapture] = Field(default_factory=list)
 
 
 class MerchantContext(BaseModel):

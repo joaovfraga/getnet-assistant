@@ -425,3 +425,91 @@ async def test_marker_strings_never_reach_the_log(harness, capsys, monkeypatch):
         504,
     ]
     assert [r["error_type"] for r in lines if r["event"] == "unhandled_error"] == ["RuntimeError"]
+
+
+# --- Spec 005 (FR-026, FR-028, SC-005): retrieval detail never reaches the log ------------------
+
+RETRIEVAL_MARKERS = {
+    "title": "MKRTITLEQZ7101",
+    "section": "MKRSECTQZ7202",
+    "chunk": "MKRCHUNKQZ7303",
+    "snippet": "MKRSNIPQZ7404",
+    "web_title": "MKRWTITQZ7505",
+}
+PLANTED_SCORE = 0.8731
+PLANTED_CPF = "529.982.247-25"
+PLANTED_SECRET = "sk-PLANTEDSECRET0000000000000000"
+
+
+def _retrieval_request(harness) -> None:
+    from getnet_assistant.tools.web import WebResult
+
+    harness.retriever.add(
+        ["zz-logmark"],
+        PLANTED_SCORE,
+        title=f"Title {RETRIEVAL_MARKERS['title']}",
+        url="https://site.getnet.com.br/log-marker/",
+        section=f"Section {RETRIEVAL_MARKERS['section']}",
+        doc_type="faq",
+        text=f"Chunk {RETRIEVAL_MARKERS['chunk']} CPF {PLANTED_CPF} key {PLANTED_SECRET}",
+    )
+    harness.web_search.results = [
+        WebResult(
+            title=f"Web {RETRIEVAL_MARKERS['web_title']}",
+            url="https://news.example.com/log-marker",
+            content=f"Snippet {RETRIEVAL_MARKERS['snippet']}",
+        )
+    ]
+    harness.script("router", execute([["knowledge"]], {"knowledge": "Explain."}))
+    harness.script(
+        "knowledge",
+        tool_calls(
+            ("search_knowledge_base", {"query": "zz-logmark"}), ("web_search", {"query": "news"})
+        ),
+        AIMessage(content="Facts."),
+    )
+    harness.script("personality", "Answer.")
+
+
+async def _post_retrieval(harness, flag: bool) -> dict:
+    async with harness.client() as client:
+        response = await client.post(
+            "/v1/chat",
+            json={"message": "What is new?", "user_id": "cliente1988", "include_retrieval": flag},
+        )
+    assert_chat_response(response)
+    return response.json()
+
+
+async def test_retrieval_detail_never_reaches_the_log(harness, settings, clock, capsys):
+    from tests.conftest import Harness
+
+    _retrieval_request(harness)
+    body = await _post_retrieval(harness, True)
+    # The detail did travel through the response, masked, with its findings
+    [kb_call, web_call] = body["agents"][0]["tool_calls"]
+    assert RETRIEVAL_MARKERS["chunk"] in kb_call["retrieval"]["results"][0]["text"]
+    assert RETRIEVAL_MARKERS["snippet"] in web_call["retrieval"]["results"][0]["snippet"]
+    assert body["retrieval_findings"]
+    captured = capsys.readouterr()
+    out = captured.out + captured.err
+
+    for name, marker in RETRIEVAL_MARKERS.items():
+        assert marker.lower() not in out.lower(), f"{name} marker leaked into the log"
+    assert str(PLANTED_SCORE) not in out
+    assert "retrieval" not in out
+    lines = [json.loads(line) for line in captured.out.splitlines() if line.startswith("{")]
+    [with_flag] = [line for line in lines if line["event"] == "chat_request"]
+
+    other = Harness(settings, clock)
+    _retrieval_request(other)
+    await _post_retrieval(other, False)
+    [without_flag] = chat_records(capsys)
+
+    assert list(with_flag) == list(without_flag) == list(RECORD_KEYS)
+    assert with_flag["guardrails"] == without_flag["guardrails"]
+    volatile = {"request_id", "trace_id", "timestamp", "latency_ms", "timings", "agents"}
+    assert {k: v for k, v in with_flag.items() if k not in volatile} == {
+        k: v for k, v in without_flag.items() if k not in volatile
+    }
+    assert [a["tools"] for a in with_flag["agents"]] == [a["tools"] for a in without_flag["agents"]]

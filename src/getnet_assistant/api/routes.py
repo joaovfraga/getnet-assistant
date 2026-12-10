@@ -141,6 +141,7 @@ async def chat(body: ChatRequest, request: Request) -> JSONResponse:
             sensitive=context.sensitive,
             settings=settings,
             timings=timings,
+            include_retrieval=body.include_retrieval,
         )
     except ValueError:
         if isinstance(failure, TimeoutError):
@@ -154,6 +155,8 @@ async def chat(body: ChatRequest, request: Request) -> JSONResponse:
             raise InternalFailure(type(failure).__name__) from None
         raise
     request.state.log_facts = facts_from_response(response)
+    # Spec 005 (D1, R3): without the flag, `retrieval` and `retrieval_findings` are None and the
+    # models omit them on dump, so the body keeps the 0.4.0 keys (no null placeholders).
     return JSONResponse(
         content=response.model_dump(mode="json"), headers={REQUEST_ID_HEADER: request_id}
     )
