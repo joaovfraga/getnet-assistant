@@ -154,10 +154,14 @@ design points from the code that exists. No new library is added beyond those na
 
 ## R7. Rendering untrusted text
 
-- **Decision**: retrieval text, titles and URLs render as React text nodes (no Markdown, no
-  `dangerouslySetInnerHTML`, no links or images for retrieved URLs: shown as text). The assistant
-  answer keeps the scaffold's Markdown component; `ShareDialog.jsx` and `lib/runExport.js` are
-  removed (FR-018).
+- **Decision**: retrieval text, titles and sections render as React text nodes (no Markdown, no
+  `dangerouslySetInnerHTML`, no images). A retrieved result URL becomes a link only when the pure
+  helper `lib/links.js` `safeHref` accepts it (`new URL()` parses it with `http:` or `https:`);
+  the link opens in a new tab with `rel="noopener noreferrer"`, and nothing is loaded from it
+  automatically. Any other URL is shown as text (Checkpoint 2 review). The assistant answer keeps
+  the scaffold's Markdown component, whose links also open in a new tab with
+  `rel="noopener noreferrer"` and are styled as links; `ShareDialog.jsx` and `lib/runExport.js`
+  are removed (FR-018).
 
 ## R8. Evaluation and session metrics
 

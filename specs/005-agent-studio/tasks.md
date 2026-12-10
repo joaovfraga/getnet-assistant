@@ -110,6 +110,17 @@ description: "Task list for 005-agent-studio (Getnet Agent Studio)"
 - [X] T044 [US1] Verify: `npm test` and `npm run build` pass in studio/ and the bundle content check of quickstart.md §1 prints `bundle ok`
 - [X] T045 [US1] Run `make test && make lint` (Studio tests and build already passed in T044), then commit: `feat(studio): playground with customer context, history and execution trace`
 
+### Checkpoint 2 revisions (review of 2026-12-10)
+
+- [X] T045a Amend spec.md (Clarifications "Session 2026-12-10 (Checkpoint 2 review)"; FR-003, FR-005, FR-008, FR-014, FR-015, FR-017), research R7 and contracts/studio.md for the revisions below
+- [X] T045b Brand and accent: sidebar "GETNET" + "/agent-studio" (mono), active tab back to `bg-primary text-primary-foreground`, red accent only on Send (FR-003, FR-005)
+- [X] T045c Sidebar "Merchant" box in the Shell `controls` slot: selector (trigger left-aligned, ID mono + trade name muted), Customer Context redesigned for the narrow sidebar (FR-008), "Conversation" row (short id, click to copy, "New chat" through the customer-change reducer path); scrollable sidebar with the theme toggle at the bottom
+- [X] T045d Chat area: no customer row; scaffold empty state; pending as the `Elapsed` line "Getnet Assistant is working…"; eyebrow "Getnet Assistant"; turn order eyebrow → trace → answer → metadata; composer placeholder; metadata labels and bold values; answer links styled as links, new tab, `rel="noopener noreferrer"`
+- [X] T045e Execution trace rebuilt as a numbered step-by-step list from response fields only (trigger summary, router, agents and tool call/return pairs, result cards, handoff, answer, guardrails, retrieved text, totals), wording checked against the backend; no "∥"; fewer borders (FR-015)
+- [X] T045f Links in retrieval: `studio/src/lib/links.js` `safeHref`; only http/https URLs become links (FR-017)
+- [X] T045g Fixtures (a)–(g) in studio/src/test/fixtures.js; Vitest tests for the trace builders, `safeHref` and the New chat reducer path; Playground.test.jsx updates (trace before answer, empty state, pending line, New chat, answer link, javascript: URL not a link; Customer Context assertions in the sidebar)
+- [X] T045h Run `npm test`, `npm run build`, the quickstart §1 bundle check, `make test && make lint`; commit: `feat(studio): playground revisions from checkpoint 2 review`
+
 ---
 
 ## ⏸ Checkpoint 2 — human approval required

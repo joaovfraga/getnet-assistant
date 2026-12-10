@@ -148,7 +148,18 @@ body {
 }
 .md a {
   color: hsl(var(--foreground));
+  text-decoration-line: underline;
+  text-decoration-color: hsl(var(--muted-foreground) / 0.5);
   text-underline-offset: 2px;
+  overflow-wrap: anywhere;
+}
+.md a:hover {
+  text-decoration-color: hsl(var(--foreground));
+}
+.md a:focus-visible {
+  outline: 2px solid hsl(var(--ring));
+  outline-offset: 2px;
+  border-radius: 2px;
 }
 .md blockquote {
   border-left: 2px solid hsl(var(--border));

@@ -20,7 +20,7 @@ satisfies the API limits (data-model §6). A truncated retrieval result is marke
 | Response | Studio state | Shown |
 |---|---|---|
 | network error, or any response that is not JSON, whatever its status (e.g. the Vite dev proxy's `text/plain` 500 when the API is down, nginx's HTML 502/503/504) | `unreachable` | "API unreachable", retry by sending again |
-| 200 JSON | `ok` | answer + trace |
+| 200 JSON | `ok` | trace + answer (the trace sits between the merchant's message and the answer) |
 | 422 JSON | `validation` | `error.details[]` (field, message), `request_id` |
 | 500 JSON | `internal` | message, `request_id` |
 | 504 JSON | `timeout` | message, `request_id` |
@@ -28,6 +28,14 @@ satisfies the API limits (data-model §6). A truncated retrieval result is marke
 "Not JSON" means the `Content-Type` is not `application/json` or the body does not parse as
 JSON. Only JSON responses map to `ok`, `validation`, `internal` or `timeout`. Every attempt,
 including `unreachable`, is one execution in session metrics.
+
+### Trace and retrieved text (Checkpoint 2 review)
+
+The trace is a numbered step-by-step list built only from the response (spec FR-015): router,
+agents in step order with their tool calls as call/return pairs, handoff (when present), answer,
+guardrails, masking of the retrieved text shown (only when the turn searched), totals. Retrieved
+text is plain text; a result URL is a link only when `safeHref` (`lib/links.js`) accepts it
+(`http:` or `https:` after `new URL()`), opened with `target="_blank" rel="noopener noreferrer"`.
 
 ## 3. Scenarios file
 

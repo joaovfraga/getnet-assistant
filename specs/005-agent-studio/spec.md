@@ -41,6 +41,13 @@ Every existing guarantee of specs 001 to 004 stays in force. The only backend ch
 - Q: What accessibility level should the Studio meet? → A: A practical baseline: every action reachable by keyboard with visible focus; accessible names on icon-only buttons (copy, theme, collapse); status and loading announced as text; checked in the quickstart manual validation.
 - Q: How is the product name shown in the sidebar, and does it use the red accent (FR-003, FR-005)? → A: The scaffold's mono brand style is kept, reading "Getnet Agent Studio": "Getnet" in the foreground color and semibold, "Agent Studio" in the muted color, no slash. The red accent is used only for the primary button and the active tab, not for the name. The browser tab title is "Getnet Agent Studio".
 
+### Session 2026-12-10 (Checkpoint 2 review)
+
+- Q: How is the product name shown, and where does the red accent go? → A: The sidebar keeps the scaffold's slash pattern: "GETNET" (mono, semibold, foreground) followed by "/agent-studio" (mono, muted). The browser tab title stays "Getnet Agent Studio". The active navigation tab keeps the scaffold style; the red accent is used only on the primary button (Send). Supersedes the earlier answer on the name and the active tab.
+- Q: Where do the customer selector and the Customer Context live? → A: In the sidebar, stacked in one "Merchant" box: selector (with the free-text input and its notices), then the Customer Context, then a "Conversation" row with the short conversation id (click to copy) and a "New chat" button. New chat starts a new, empty conversation for the same customer exactly as a customer change does. The chat area keeps only the page header, the turns and the composer.
+- Q: What does the execution trace show, and in what order? → A: The exact step-by-step of what the response reports, as a numbered list visible with one click: router (plan headline; its fields on demand), one node per agent in step order (with "parallel with" and "planned, not run" when the response supports them), each tool call as a call/return pair (search results as collapsed cards), handoff (when present), answer (who wrote it, from `answer_origin` and the decision), guardrails of the whole request, the masking applied to the retrieved text shown (only when the turn searched) and the totals. No node claims an order, a stage or a cause that the response does not support. The assistant turn shows the trace between the merchant's message and the answer.
+- Q: Can a retrieved URL be a link? → A: Yes, only when it parses as an http or https URL; it opens in a new tab with `rel="noopener noreferrer"` and nothing is loaded from it automatically. Retrieved text stays plain text. Anything else stays plain text.
+
 ## User Scenarios & Testing *(mandatory)*
 
 Priorities are ordered so that work can stop after any story and leave a working Studio: US2 is
@@ -268,14 +275,14 @@ failing, including with the API down) and check that the session metrics count t
   dark themes and animations.
 - **FR-002**: The Studio MUST open in the light theme by default and offer a dark toggle.
 - **FR-003**: The only intentional visual change MUST be one red accent, defined as a design token
-  in both themes and used only for the primary button and the active tab (not for the product
-  name). No other new colors are introduced; pass, fail and warning states use icons and text.
+  in both themes and used only for the primary button (Send); the active tab keeps the scaffold
+  style and the product name never uses it (Checkpoint 2 review). No other new colors are
+  introduced; pass, fail and warning states use icons and text.
 - **FR-004**: The interface MUST be entirely in English; the assistant's answers stay in the
   merchant's language.
-- **FR-005**: The product name MUST be the plain text "Getnet Agent Studio", with no logo. In the
-  sidebar it keeps the scaffold's mono brand style: "Getnet" in the foreground color and
-  semibold, "Agent Studio" in the muted color, no slash. The browser tab title is
-  "Getnet Agent Studio".
+- **FR-005**: The product name MUST be plain text, with no logo. In the sidebar it keeps the
+  scaffold's slash pattern: "GETNET" (mono, semibold, foreground) followed by "/agent-studio"
+  (mono, muted) (Checkpoint 2 review). The browser tab title is "Getnet Agent Studio".
 - **FR-006**: A sidebar MUST offer three tabs: Playground, Scenarios, Evals & Observability; each
   page MUST show a one-line description.
 - **FR-006a**: The Studio MUST meet a practical accessibility baseline: every action reachable by
@@ -292,6 +299,11 @@ failing, including with the API down) and check that the session metrics count t
 - **FR-008**: The Customer Context panel MUST be collapsible and collapsed by default, showing one
   line (trade name, segment, account status), and when expanded: products, receivables plan,
   deposit bank, terminals (model, connection, signal, online, recent errors) and declined sales.
+  It lives in the sidebar, in one "Merchant" box with the customer selector and a "Conversation"
+  row (short conversation id, click to copy, and a "New chat" button that starts a new, empty
+  conversation for the same customer, as a customer change does). Its details are laid out for
+  the narrow sidebar (label/value rows and small items), all values taken from the projection
+  (Checkpoint 2 review).
 - **FR-009**: The Customer Context data MUST be derived at build time from an allow-listed
   projection of the simulated merchant fixtures, MUST show only fields present in them, MUST be
   labeled as simulated merchant data, and MUST NOT duplicate the backend's data-generation logic
@@ -304,7 +316,8 @@ failing, including with the API down) and check that the session metrics count t
 - **FR-013**: Each message MUST be sent with the previous turns of the current conversation as
   history, trimmed to the API's history limits (most recent kept).
 - **FR-014**: While a request is pending, the Studio MUST show an elapsed-time counter and a
-  neutral loading state, and MUST NOT simulate live trace events; the trace is rendered only when
+  neutral loading state (the scaffold's spinner line "Getnet Assistant is working…"), and MUST
+  NOT simulate live trace events; the trace is rendered only when
   the complete response arrives. At most one request is in flight per conversation: sending
   (including scenario suggestions) is disabled while a reply is pending, the message box stays
   editable, and there is no cancel action.
@@ -314,10 +327,19 @@ failing, including with the API down) and check that the session metrics count t
   tokens, agents of the same step shown as parallel; each tool call in order with name, arguments,
   status, latency and attempts; for each search call, its returned results in rank order (US2);
   guardrail findings; handoff; answer origin; stage timings; total latency and tokens; request_id
-  and trace_id.
+  and trace_id. It is presented as a numbered step-by-step list built only from response fields:
+  router, each agent in step order (same-step agents labeled parallel, a step-2 agent noted as
+  having run after step 1 and received its findings, a planned agent without a report labeled
+  "planned, not run"), each tool call as a call/return pair, handoff (when present), answer
+  (model, fixed decline or acknowledgement text, or deterministic fallback), guardrails of the
+  whole request, masking applied to the retrieved text shown (only when the turn searched) and
+  totals. No item states an order, stage or cause the response does not support. In a turn, the
+  trace sits between the merchant's message and the answer (Checkpoint 2 review).
 - **FR-016**: The Studio MUST request retrieval detail (US2) and MUST work when it is absent.
 - **FR-017**: Retrieved text MUST be rendered as plain text, with no HTML rendering and no remote
-  content loaded.
+  content loaded. A retrieved result URL MAY be a link only when it parses as an `http:` or
+  `https:` URL; it opens in a new tab with `rel="noopener noreferrer"`. Any other URL stays plain
+  text (Checkpoint 2 review).
 - **FR-018**: The scaffold's share dialog and its export helper MUST be removed; a copy-answer
   button MUST remain.
 - **FR-019**: The Studio MUST show distinct, clear states for API unreachable, 422, 500 and 504,

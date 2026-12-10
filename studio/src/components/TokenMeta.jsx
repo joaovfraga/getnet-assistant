@@ -16,7 +16,7 @@ function Stat({ label, value }) {
       <span className="text-[10px] uppercase tracking-wider text-muted-foreground">
         {label}
       </span>
-      <span className="font-mono text-sm tabular-nums text-foreground">{value}</span>
+      <span className="font-mono text-sm font-semibold tabular-nums text-foreground">{value}</span>
     </div>
   );
 }
@@ -76,9 +76,9 @@ export function TokenMeta({ tokens, model, ms, run }) {
         <div className="mt-1.5 flex flex-wrap gap-x-7 gap-y-3 rounded-md border border-border bg-surface px-3.5 py-3">
           {hasTokens && (
             <>
-              <Stat label="Input" value={String(tokens.input_tokens ?? "—")} />
-              <Stat label="Output" value={String(tokens.output_tokens ?? "—")} />
-              <Stat label="Total" value={String(tokens.total_tokens ?? "—")} />
+              <Stat label="Input tokens" value={tokens.input_tokens?.toLocaleString("en-US") ?? "—"} />
+              <Stat label="Output tokens" value={tokens.output_tokens?.toLocaleString("en-US") ?? "—"} />
+              <Stat label="Total tokens" value={tokens.total_tokens?.toLocaleString("en-US") ?? "—"} />
             </>
           )}
           {ms !== undefined && <Stat label="Latency" value={formatMs(ms)} />}

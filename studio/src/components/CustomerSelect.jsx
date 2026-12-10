@@ -23,6 +23,9 @@ export function CustomerSelect({ customer, onChange }) {
   const value = customer.kind === "free" ? FREE : customer.id;
   const check = validateId(customer.id);
   const resolved = resolveCustomer(customer.id);
+  const selected = options.find((o) => o.kind !== "free" && o.id === customer.id);
+  const triggerName =
+    customer.kind === "free" ? "Other ID" : customer.kind === "nonexistent" ? "does not exist" : selected?.label;
 
   function choose(next) {
     if (next === FREE) onChange({ kind: "free", id: "" });
@@ -31,12 +34,19 @@ export function CustomerSelect({ customer, onChange }) {
 
   return (
     <div className="flex flex-col gap-2">
-      <span className="px-1 font-mono text-[10.5px] uppercase tracking-[0.12em] text-muted-foreground">
-        Customer
-      </span>
       <Select value={value} onValueChange={choose}>
-        <SelectTrigger aria-label="Customer">
-          <SelectValue />
+        <SelectTrigger aria-label="Customer" className="text-left">
+          {/* Explicit content: left-aligned, ID in mono, name muted, truncated together */}
+          <SelectValue>
+            <span className="flex min-w-0 items-baseline gap-1.5">
+              <span className="shrink-0 font-mono text-[13px]">
+                {customer.kind === "free" ? customer.id || "—" : customer.id}
+              </span>
+              {triggerName && (
+                <span className="min-w-0 truncate text-[12px] text-muted-foreground">{triggerName}</span>
+              )}
+            </span>
+          </SelectValue>
         </SelectTrigger>
         <SelectContent>
           <SelectGroup>

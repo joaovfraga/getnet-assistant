@@ -8,7 +8,7 @@ export function Markdown({ children }) {
         remarkPlugins={[remarkGfm]}
         components={{
           a: ({ ...props }) => (
-            <a target="_blank" rel="noreferrer noopener" {...props} />
+            <a {...props} target="_blank" rel="noopener noreferrer" />
           ),
         }}
       >

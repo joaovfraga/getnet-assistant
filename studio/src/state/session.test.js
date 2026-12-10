@@ -109,6 +109,26 @@ describe("session", () => {
     ]);
   });
 
+  it("new chat: same customer, new empty conversation, in-flight reply counted not appended", async () => {
+    const s = store();
+    await sendMessage({ ...s, post: vi.fn().mockResolvedValue(ok()) }, "q1");
+    const reply = deferred();
+    const sending = sendMessage({ ...s, post: () => reply.promise }, "q2");
+    const before = s.state.conversation.id;
+    s.dispatch({ type: "customer", customer: merchant, conversationId: "conv-new", force: true });
+    expect(s.state.conversation).toEqual({
+      id: "conv-new",
+      customer: merchant,
+      turns: [],
+      pending: false,
+    });
+    expect(before).not.toBe("conv-new");
+    reply.resolve(ok());
+    await sending;
+    expect(s.state.conversation.turns).toEqual([]);
+    expect(s.state.executions).toHaveLength(2);
+  });
+
   it("ignores empty messages", async () => {
     const s = store();
     const post = vi.fn();

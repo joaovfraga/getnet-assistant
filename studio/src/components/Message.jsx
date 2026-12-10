@@ -28,35 +28,40 @@ export function UserMessage({ text }) {
   );
 }
 
-function AssistantEyebrow() {
+function AssistantEyebrow({ error = false }) {
   return (
-    <Eyebrow icon={<span aria-hidden className="inline-block size-2 rounded-[2px] bg-foreground" />}>
-      Assistant
+    <Eyebrow
+      icon={
+        <span
+          aria-hidden
+          className={`inline-block size-2 rounded-[2px] ${error ? "bg-destructive" : "bg-foreground"}`}
+        />
+      }
+    >
+      Getnet Assistant
     </Eyebrow>
   );
 }
 
+// Scaffold style: only the spinner line, no box; no trace until the full response (FR-014).
 export function PendingMessage() {
   return (
-    <div className="animate-fade-in">
-      <AssistantEyebrow />
-      <div role="status" className="flex items-center gap-3 rounded-lg border border-dashed border-border px-3.5 py-2.5 text-[13px] text-muted-foreground">
-        <span>Waiting for the response…</span>
-        <Elapsed label="elapsed" />
-      </div>
+    <div role="status" className="animate-fade-in">
+      <Elapsed label="Getnet Assistant is working…" />
     </div>
   );
 }
 
+// Scaffold order: eyebrow → execution trace → answer card → metadata.
 export function AssistantMessage({ response }) {
   return (
     <div className="group/turn animate-fade-in">
       <AssistantEyebrow />
+      <Trace response={response} />
       <div className="rounded-lg border border-border bg-card px-3.5 py-2.5">
         <Markdown>{response.answer}</Markdown>
       </div>
       <TokenMeta tokens={response.usage} ms={response.latency_ms} run={{ answer: response.answer }} />
-      <Trace response={response} />
     </div>
   );
 }
@@ -64,7 +69,7 @@ export function AssistantMessage({ response }) {
 export function FailedMessage({ outcome }) {
   return (
     <div className="animate-fade-in">
-      <AssistantEyebrow />
+      <AssistantEyebrow error />
       <ErrorState outcome={outcome} />
     </div>
   );

@@ -1,8 +1,5 @@
 import { useEffect, useRef } from "react";
-import { MessageSquare } from "lucide-react";
 import { Composer } from "@/components/Composer";
-import { CustomerContext } from "@/components/CustomerContext";
-import { CustomerSelect } from "@/components/CustomerSelect";
 import {
   AssistantMessage,
   FailedMessage,
@@ -28,14 +25,17 @@ function Turn({ turn }) {
   );
 }
 
-// Playground (US1): chat as a merchant; each turn shows the answer and its execution trace.
+// Playground (US1): chat as a merchant; each turn shows the trace and the answer. The customer
+// selector and context live in the sidebar (MerchantPanel).
 export function Playground() {
-  const { state, send, setCustomer } = useSession();
+  const { state, send } = useSession();
   const { conversation } = state;
   const resolved = resolveCustomer(conversation.customer.id);
   const idCheck = validateId(conversation.customer.id);
-  const handoffs = state.handoffs.filter((h) => h.customerId === conversation.customer.id);
   const end = useRef(null);
+  const who = !conversation.customer.id
+    ? "no customer ID"
+    : `${conversation.customer.id} · ${resolved.merchant?.trade_name ?? "unknown account"}`;
 
   useEffect(() => {
     end.current?.scrollIntoView?.({ block: "end" });
@@ -50,21 +50,19 @@ export function Playground() {
         </p>
       </header>
 
-      <div className="grid gap-3 border-b border-border px-6 py-3 md:grid-cols-[minmax(220px,280px)_1fr]">
-        <CustomerSelect customer={conversation.customer} onChange={setCustomer} />
-        <div className="flex flex-col justify-end">
-          <CustomerContext merchant={resolved.merchant} handoffs={handoffs} />
-        </div>
-      </div>
-
       <div className="scroll-thin min-h-0 flex-1 overflow-y-auto px-6 py-5">
         <div className="mx-auto flex max-w-3xl flex-col gap-6" aria-live="polite">
           {conversation.turns.length === 0 && (
-            <div className="flex flex-col items-center gap-2 py-16 text-center text-[13px] text-muted-foreground">
-              <MessageSquare className="size-5" aria-hidden />
-              <p>
-                New conversation with <span className="font-mono">{conversation.customer.id || "—"}</span>.
-                Send a message to start.
+            <div className="animate-fade-in py-16">
+              <div className="mb-2 font-mono text-[10.5px] uppercase tracking-[0.12em] text-muted-foreground">
+                {who}
+              </div>
+              <h2 className="text-xl font-semibold tracking-tight">
+                Hi there 👋🏼 Chat as the merchant and watch the agents work.
+              </h2>
+              <p className="mt-1.5 text-[14px] text-muted-foreground">
+                See which agent the router picks, which tools it calls, the chunks it retrieves and
+                the answer it lands on.
               </p>
             </div>
           )}
@@ -81,7 +79,7 @@ export function Playground() {
             onSubmit={send}
             busy={conversation.pending}
             disabled={!idCheck.valid}
-            placeholder="Write as the merchant…"
+            placeholder="Message Getnet Assistant · Enter to send, Shift+Enter for newline"
             sendLabel="Send message"
           />
           <p className="text-[11.5px] text-muted-foreground">

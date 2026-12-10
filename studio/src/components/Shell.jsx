@@ -9,9 +9,9 @@ function NavTab({ active, onClick, icon, children }) {
       onClick={onClick}
       aria-current={active ? "page" : undefined}
       className={cn(
-        "flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-surface",
+        "flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
         active
-          ? "bg-brand text-brand-foreground"
+          ? "bg-primary text-primary-foreground"
           : "text-muted-foreground hover:bg-accent hover:text-foreground",
       )}
     >
@@ -24,12 +24,13 @@ function NavTab({ active, onClick, icon, children }) {
 export function Shell({ tab, onTab, controls, children }) {
   return (
     <div className="flex h-screen min-h-0 bg-background">
-      <aside className="flex w-[284px] shrink-0 flex-col gap-5 border-r border-border bg-surface p-4">
-        <div className="flex items-baseline gap-2 px-1 pt-1 select-none">
+      <aside className="flex w-[284px] shrink-0 flex-col border-r border-border bg-surface">
+        <div className="scroll-thin flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto p-4">
+        <div className="flex items-baseline px-1 pt-1 select-none">
           <span className="font-mono text-[15px] font-semibold tracking-tight text-foreground">
-            Getnet
+            GETNET
           </span>
-          <span className="font-mono text-[15px] text-muted-foreground">Agent Studio</span>
+          <span className="font-mono text-[15px] text-muted-foreground">/agent-studio</span>
         </div>
 
         <nav className="flex flex-col gap-1" aria-label="Studio sections">
@@ -43,9 +44,11 @@ export function Shell({ tab, onTab, controls, children }) {
         </nav>
 
         {controls}
+        </div>
 
-        <div className="flex-1" />
-        <ThemeToggle />
+        <div className="shrink-0 px-4 pb-4 pt-2">
+          <ThemeToggle />
+        </div>
       </aside>
 
       <div className="flex min-h-0 flex-1 flex-col">

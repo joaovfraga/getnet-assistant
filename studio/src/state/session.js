@@ -134,7 +134,22 @@ export function SessionProvider({ initialCustomer, post, children }) {
     dispatch(action);
   }, []);
 
-  const value = useMemo(() => ({ state, send, setCustomer }), [state, send, setCustomer]);
+  // New chat: same customer, new empty conversation, through the customer-change path
+  const newChat = useCallback(() => {
+    const action = {
+      type: "customer",
+      customer: ref.current.conversation.customer,
+      conversationId: uuidv4(),
+      force: true,
+    };
+    ref.current = sessionReducer(ref.current, action);
+    dispatch(action);
+  }, []);
+
+  const value = useMemo(
+    () => ({ state, send, setCustomer, newChat }),
+    [state, send, setCustomer, newChat],
+  );
   return createElement(SessionContext.Provider, { value }, children);
 }
 
