@@ -56,6 +56,13 @@ Every existing guarantee of specs 001 to 004 stays in force. The only backend ch
 - Q: How are tool calls and search results shown? → A: Each call is grouped under a left border. A non-search call with no arguments says that the model sent none and the server sets the merchant (`user_id`); `null` values are muted. Searches are labeled "Search i of n" per agent and their return line adds the chunk count, how many come from sources cited in the answer and the top score. Results stay behind a "Show n results" toggle, collapsed by default. A result card has a gray header and a white body with the source ("Getnet Brasil · site.getnet.com.br · PDF", linked only when the URL is http or https), the section and the text.
 - Q: May failures use color? → A: Yes, only the scaffold's existing destructive token, for failed agents and tool calls whose status is not `ok`; success stays neutral. No new colors.
 
+
+### Session 2026-12-11 (Checkpoint 3 review)
+
+- Q: How is the Evals & Observability page organized? → A: Two views on one page, switched by tabs in the page header: "This session" (opens by default) and "Evaluation · API 0.4.0". The two sources never share a screen.
+- Q: What does "This session" show first? → A: Five headline numbers as cards (requests with ok and error counts, error rate, latency p50, latency max, tokens), then latency per agent as bars with p50, max and how many times each stage ran (this also covers agent usage), tool usage with calls and failures, guardrail findings (a one-line empty state when there are none) and recent executions that open their trace. Error types are listed in one line when there are errors.
+- Q: What does "Evaluation" show first? → A: A summary: five cards (dev pass rate with baseline, change in percentage points and target; held-out pass rate; critical errors; acceptance criteria; failed case-trials), then the ten questions of the brief (golden cases s01–s10) with their passed trials in the final run and the baseline total, then baseline versus final as bars per split and the dev categories that changed. Everything else required by FR-038 and the "Evaluation run" part of FR-039 stays on the page in collapsed detail sections (results by category, failed expectations by type, per-case stability with run, category and status filters, evaluator corrections, latency and tokens of the evaluation runs).
+
 ## User Scenarios & Testing *(mandatory)*
 
 Priorities are ordered so that work can stop after any story and leave a working Studio: US2 is

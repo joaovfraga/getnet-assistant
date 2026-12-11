@@ -1,4 +1,4 @@
-import { ListChecks, MessageSquare } from "lucide-react";
+import { Activity, ListChecks, MessageSquare } from "lucide-react";
 import { ThemeToggle } from "@/components/ThemeToggle";
 import { cn } from "@/lib/utils";
 
@@ -47,6 +47,13 @@ export function Shell({ tab, onTab, controls, children }) {
               icon={<ListChecks className="size-4" aria-hidden />}
             >
               Scenarios
+            </NavTab>
+            <NavTab
+              active={tab === "evals"}
+              onClick={() => onTab("evals")}
+              icon={<Activity className="size-4" aria-hidden />}
+            >
+              Evals &amp; Observability
             </NavTab>
           </nav>
 

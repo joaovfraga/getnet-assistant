@@ -162,14 +162,15 @@ description: "Task list for 005-agent-studio (Getnet Agent Studio)"
 
 **Independent Test**: compare every displayed number with `evals/reports/baseline.json` and `final.json`; send successful and failing requests (API down included) and check the session counts.
 
-- [ ] T055 [P] [US4] Create studio/src/lib/reports.js: import `@reports/baseline.json` and `@reports/final.json` and expose only the R8 fields (criteria, pass rates with sizes, critical errors, case-trial counts and failed-expectation reasons, comparison by category dev/held-out, failures by type, dev stability, corrections, latency incl. first request after restart, tokens, search cap); no answer text
-- [ ] T056 [P] [US4] Create studio/src/lib/metrics.js: `SessionMetrics(executions)` per data-model.md §8 (`SessionMetrics.requests`, `SessionMetrics.error rate`, `SessionMetrics.latency`: requests incl. `unreachable`, ok count, error rate, latency `{ p50, max, n }` over `ok` `latency_ms` with nearest-rank p50, per-agent latency, tokens, agent/tool usage, guardrail events, recent executions newest first; empty state)
-- [ ] T057 [P] [US4] Create studio/src/lib/reports.test.js: parsed values equal the bundled report values; held-out only as aggregates; corrections separate from comparison
-- [ ] T058 [P] [US4] Create studio/src/lib/metrics.test.js: empty state, unreachable counted in requests/errors not latency, nearest-rank p50 (`sorted[ceil(0.5·n) − 1]`), max and n
-- [ ] T059 [US4] Create studio/src/pages/Evals.jsx: Evaluation section labeled "historical results, API 0.4.0" with stability filter by category and status and corrections apart; Observability with "Evaluation run" and "This session" sources; first request after restart never shown as an average; no invented metrics (FR-037–FR-040)
-- [ ] T060 [US4] Add the Evals & Observability tab in studio/src/App.jsx; a recent execution opens its Trace
-- [ ] T061 [US4] Create studio/src/pages/Evals.test.jsx: Evaluation section labeled "historical results, API 0.4.0"; corrections rendered apart from the baseline-versus-final comparison; "This session" shows the empty state with no numbers; clicking a recent execution opens its trace (US4 sc1, sc2, sc5, sc6)
-- [ ] T062 [US4] Run `make test && make lint && (cd studio && npm test && npm run build)`, then commit: `feat(studio): evals and session observability`
+- [x] T055 [P] [US4] Create studio/src/lib/reports.js: import `@reports/baseline.json` and `@reports/final.json` and expose only the R8 fields (criteria, pass rates with sizes, critical errors, case-trial counts and failed-expectation reasons, comparison by category dev/held-out, failures by type, dev stability, corrections, latency incl. first request after restart, tokens, search cap); no answer text
+- [x] T056 [P] [US4] Create studio/src/lib/metrics.js: `SessionMetrics(executions)` per data-model.md §8 (`SessionMetrics.requests`, `SessionMetrics.error rate`, `SessionMetrics.latency`: requests incl. `unreachable`, ok count, error rate, latency `{ p50, max, n }` over `ok` `latency_ms` with nearest-rank p50, per-agent latency, tokens, agent/tool usage, guardrail events, recent executions newest first; empty state)
+- [x] T057 [P] [US4] Create studio/src/lib/reports.test.js: parsed values equal the bundled report values; held-out only as aggregates; corrections separate from comparison
+- [x] T058 [P] [US4] Create studio/src/lib/metrics.test.js: empty state, unreachable counted in requests/errors not latency, nearest-rank p50 (`sorted[ceil(0.5·n) − 1]`), max and n
+- [x] T059 [US4] Create studio/src/pages/Evals.jsx: Evaluation section labeled "historical results, API 0.4.0" with stability filter by category and status and corrections apart; Observability with "Evaluation run" and "This session" sources; first request after restart never shown as an average; no invented metrics (FR-037–FR-040)
+- [x] T060 [US4] Add the Evals & Observability tab in studio/src/App.jsx; a recent execution opens its Trace
+- [x] T061 [US4] Create studio/src/pages/Evals.test.jsx: Evaluation section labeled "historical results, API 0.4.0"; corrections rendered apart from the baseline-versus-final comparison; "This session" shows the empty state with no numbers; clicking a recent execution opens its trace (US4 sc1, sc2, sc5, sc6)
+- [X] T061a [US4] Checkpoint 3 review: Evals.jsx reorganized into "This session" (default) and "Evaluation · API 0.4.0" views; summary cards and bars first, detail sections collapsed; Evals.test.jsx updated; spec.md clarifications "Session 2026-12-11 (Checkpoint 3 review)"
+- [X] T062 [US4] Run `make test && make lint && (cd studio && npm test && npm run build)`, then commit: `feat(studio): evals and session observability`
 
 ---
 

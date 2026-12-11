@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { MerchantPanel, SessionPanel } from "@/components/MerchantPanel";
 import { Shell } from "@/components/Shell";
+import { Evals } from "@/pages/Evals";
 import { Playground } from "@/pages/Playground";
 import { Scenarios } from "@/pages/Scenarios";
 import { MERCHANTS } from "@/lib/customers";
@@ -28,6 +29,7 @@ export default function App() {
       >
         {tab === "playground" && <Playground />}
         {tab === "scenarios" && <Scenarios onOpenPlayground={() => setTab("playground")} />}
+        {tab === "evals" && <Evals />}
       </Shell>
     </SessionProvider>
   );

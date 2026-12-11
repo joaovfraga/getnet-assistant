@@ -227,8 +227,8 @@ function Node({ node, isLast }) {
   }
 }
 
-export function Trace({ response }) {
-  const [open, setOpen] = useState(false);
+export function Trace({ response, defaultOpen = false }) {
+  const [open, setOpen] = useState(defaultOpen);
   const trace = buildTrace(response);
   return (
     <Collapsible open={open} onOpenChange={setOpen} className="mb-3">
