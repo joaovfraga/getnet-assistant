@@ -66,8 +66,8 @@ cd studio && npm run dev   # http://localhost:5173, proxies to the API on :8000
 
 Manual checks (FR-006a accessibility, themes and accent included):
 
-1. Light theme by default; dark toggle works; red accent only on the primary
-   button and active tab; status readable by icon and text in both themes.
+1. Light theme by default; dark toggle works; monochrome palette with no accent color (red only
+   on failures); status readable by icon and text in both themes.
 2. Customer selector lists the 4 merchants, `cliente2024` (does not exist) and a free-text ID;
    `cliente1988` typed resolves to the merchant; `Cliente1988` shows "unknown account";
    `bad id!` and a 65-character ID show the inline rule message and cannot be sent (no 422).

@@ -52,7 +52,6 @@ export function Composer({
       />
       <Button
         size="icon"
-        variant="brand"
         onClick={submit}
         disabled={busy || disabled || !text.trim()}
         aria-label={sendLabel}

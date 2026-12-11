@@ -22,9 +22,6 @@
   --ring: 0 0% 9%;
   --destructive: 0 65% 45%;
   --destructive-foreground: 0 0% 98%;
-  /* The one red accent (spec 005 FR-003): primary button and active tab only. */
-  --brand: 0 84% 43%;
-  --brand-foreground: 0 0% 100%;
 }
 
 .dark {
@@ -44,8 +41,6 @@
   --ring: 0 0% 80%;
   --destructive: 0 62% 52%;
   --destructive-foreground: 0 0% 98%;
-  --brand: 0 78% 50%;
-  --brand-foreground: 0 0% 100%;
 }
 
 * {

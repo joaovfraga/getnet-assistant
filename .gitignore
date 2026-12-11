@@ -19,9 +19,8 @@ build/
 dist/
 *.egg-info/
 
-# Node (playground)
+# Node (studio)
 node_modules/
-playground/dist/
 
 # Collected Getnet content: cached locally, never committed
 data/cache/

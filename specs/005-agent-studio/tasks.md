@@ -170,15 +170,16 @@ description: "Task list for 005-agent-studio (Getnet Agent Studio)"
 - [x] T060 [US4] Add the Evals & Observability tab in studio/src/App.jsx; a recent execution opens its Trace
 - [x] T061 [US4] Create studio/src/pages/Evals.test.jsx: Evaluation section labeled "historical results, API 0.4.0"; corrections rendered apart from the baseline-versus-final comparison; "This session" shows the empty state with no numbers; clicking a recent execution opens its trace (US4 sc1, sc2, sc5, sc6)
 - [X] T061a [US4] Checkpoint 3 review: Evals.jsx reorganized into "This session" (default) and "Evaluation · API 0.4.0" views; summary cards and bars first, detail sections collapsed; Evals.test.jsx updated; spec.md clarifications "Session 2026-12-11 (Checkpoint 3 review)"
+- [X] T061b Checkpoint 3 review: monochrome palette, red accent token removed (Send uses the primary button style; product name in the foreground color); FR-003 and the quickstart check updated
 - [X] T062 [US4] Run `make test && make lint && (cd studio && npm test && npm run build)`, then commit: `feat(studio): evals and session observability`
 
 ---
 
 ## Phase 6: Polish & Cross-Cutting Concerns
 
-- [ ] T063 [P] Add a Studio section to README.md: how to open it (dev :5173, Docker :3000), what each tab shows, reload loses session data, credits to shadcn/ui patterns, Radix UI and Geist, no mention of the scaffold's origin (FR-044); and update README.md for API 0.5.0: the version at the top, the `/docs` row (link to specs/005-agent-studio/contracts/openapi.yaml, version 0.5.0), and a short note on the opt-in `include_retrieval` field (adds per-search-call retrieval detail and separate `retrieval_findings`, never logged, agents' behavior unchanged); the evaluation sections stay labeled as measured on 0.4.0 (FR-029, FR-043)
-- [ ] T064 [P] Remove the stale `playground/dist/` line (and its now-empty comment) from .gitignore (FR-045)
-- [ ] T065 Run quickstart.md §1–§2: `make test`, `make lint`, `npm ci && npm test && npm run build`, bundle content check, and the curl opt-in check (version 0.5.0)
+- [X] T063 [P] Add a Studio section to README.md: how to open it (dev :5173, Docker :3000), what each tab shows, reload loses session data, credits to shadcn/ui patterns, Radix UI and Geist, no mention of the scaffold's origin (FR-044); and update README.md for API 0.5.0: the version at the top, the `/docs` row (link to specs/005-agent-studio/contracts/openapi.yaml, version 0.5.0), and a short note on the opt-in `include_retrieval` field (adds per-search-call retrieval detail and separate `retrieval_findings`, never logged, agents' behavior unchanged); the evaluation sections stay labeled as measured on 0.4.0 (FR-029, FR-043)
+- [X] T064 [P] Remove the stale `playground/dist/` line (and its now-empty comment) from .gitignore (FR-045)
+- [X] T065 Run quickstart.md §1–§2: `make test`, `make lint`, `npm ci && npm test && npm run build`, bundle content check, and the curl opt-in check (version 0.5.0)
 - [ ] T066 ⏸ **Manual pause, performed by the human**: print the quickstart.md §3–§5 checklist with its exact commands (dev Studio checks 1–8, including the 504 restart with `REQUEST_TIMEOUT_SECONDS=1 PERSONALITY_RESERVE_SECONDS=0`; `docker compose up --build` with SC-001 timing; the Docker image content check; Scenarios and Evals pages), then **stop and end the turn**. Do not run these checks or continue. Resume only when the human reports the results; fix any reported failure before T067
 - [ ] T067 Commit (only after the human has reported T066 results): `docs: studio README section and quickstart validation`
 

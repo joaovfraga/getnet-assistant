@@ -59,6 +59,7 @@ Every existing guarantee of specs 001 to 004 stays in force. The only backend ch
 
 ### Session 2026-12-11 (Checkpoint 3 review)
 
+- Q: Does the Studio keep a red accent? → A: No. The palette is monochrome: Send, the active tab and the product name use the scaffold's foreground and primary tokens, and red appears only as the destructive token on failures. Supersedes the red accent of FR-003 in the earlier reviews.
 - Q: How is the Evals & Observability page organized? → A: Two views on one page, switched by tabs in the page header: "This session" (opens by default) and "Evaluation · API 0.4.0". The two sources never share a screen.
 - Q: What does "This session" show first? → A: Five headline numbers as cards (requests with ok and error counts, error rate, latency p50, latency max, tokens), then latency per agent as bars with p50, max and how many times each stage ran (this also covers agent usage), tool usage with calls and failures, guardrail findings (a one-line empty state when there are none) and recent executions that open their trace. Error types are listed in one line when there are errors.
 - Q: What does "Evaluation" show first? → A: A summary: five cards (dev pass rate with baseline, change in percentage points and target; held-out pass rate; critical errors; acceptance criteria; failed case-trials), then the ten questions of the brief (golden cases s01–s10) with their passed trials in the final run and the baseline total, then baseline versus final as bars per split and the dev categories that changed. Everything else required by FR-038 and the "Evaluation run" part of FR-039 stays on the page in collapsed detail sections (results by category, failed expectations by type, per-case stability with run, category and status filters, evaluator corrections, latency and tokens of the evaluation runs).
@@ -289,11 +290,11 @@ failing, including with the API down) and check that the session metrics count t
   layout, components, typography (Geist, Geist Mono), spacing, design tokens, colors, light and
   dark themes and animations.
 - **FR-002**: The Studio MUST open in the light theme by default and offer a dark toggle.
-- **FR-003**: The only intentional visual change MUST be one red accent, defined as a design token
-  in both themes and used only for the primary button (Send); the active tab keeps the scaffold
-  style and the product name never uses it (Checkpoint 2 review). No other new colors are
-  introduced; pass, fail and warning states use icons and text, and failures may also use the
-  scaffold's existing destructive token (Checkpoint 2 review, round 2).
+- **FR-003**: The Studio MUST keep the scaffold's monochrome palette, with no accent color: the
+  primary button (Send), the active tab and the product name use the scaffold's foreground and
+  primary tokens (Checkpoint 3 review; supersedes the red accent of the earlier reviews). No new
+  colors are introduced; pass, fail and warning states use icons and text, and failures may also
+  use the scaffold's existing destructive token, so red on screen always means a failure.
 - **FR-004**: The interface MUST be entirely in English; the assistant's answers stay in the
   merchant's language.
 - **FR-005**: The product name MUST be plain text, with no logo. In the sidebar it keeps the
