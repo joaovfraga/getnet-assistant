@@ -1,549 +1,513 @@
 # Getnet Assistant
 
-A multi-agent support assistant for Getnet merchants. A router plans which specialist agents
-handle each message (knowledge, customer support, escalation), the specialists gather evidence
-from Getnet's published content, the web and the merchant's own (simulated) data, and a
-personality agent writes the answer in the merchant's language, citing its sources. Follow-up
-questions use the previous turns the client sends, and a merchant can ask for a (simulated)
-handoff to a human specialist. Every chat request writes one structured JSON log line, and a
-live evaluation suite measures answer quality against a golden set. API version **0.4.0**.
+![Python](https://img.shields.io/badge/Python-3.12-18181b?style=flat-square&logo=python&logoColor=white)
+![FastAPI](https://img.shields.io/badge/FastAPI-API-18181b?style=flat-square&logo=fastapi&logoColor=white)
+![LangGraph](https://img.shields.io/badge/LangGraph-orchestration-18181b?style=flat-square&logo=langchain&logoColor=white)
+![Qdrant](https://img.shields.io/badge/Qdrant-vector%20store-18181b?style=flat-square)
+![OpenAI](https://img.shields.io/badge/OpenAI-models-18181b?style=flat-square&logo=openai&logoColor=white)
+![React](https://img.shields.io/badge/React-18-18181b?style=flat-square&logo=react&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-Compose-18181b?style=flat-square&logo=docker&logoColor=white)
+![Spec Kit](https://img.shields.io/badge/Spec%20Kit-SDD-18181b?style=flat-square&logo=github&logoColor=white)
 
-Built with Spec-Driven Development: see [`specs/001-core-orchestration/`](specs/001-core-orchestration/)
-for the spec, plan, research, data model, contracts and tasks, then
-[`specs/002-guardrails-security/`](specs/002-guardrails-security/),
-[`specs/003-conversation-handoff/`](specs/003-conversation-handoff/) and
-[`specs/004-evaluation-observability/`](specs/004-evaluation-observability/).
+A multi-agent AI support system for Getnet merchants, built with LangGraph, FastAPI and Qdrant.
+A router orchestrates specialized agents that gather evidence from Getnet's documentation, live
+web search and simulated merchant data; a personality agent turns that evidence into a grounded,
+cited answer in the merchant's language.
 
-## Quick start
+It combines guardrails enforced in code, conversation history, a simulated human handoff and an
+independent evaluation with the **Getnet Agent Studio**, an interactive environment for
+inspecting agent execution, retrieval evidence and performance metrics. API version **0.5.0**.
+
+<img src="docs/images/studio-playground.png" alt="Getnet Agent Studio: a cited answer in the Playground" width="720">
+
+<sub>Getnet Agent Studio Playground: the answer to challenge question s05, in the merchant's language, with its cited sources.</sub>
+
+---
+
+**Overview:** [The challenge](#the-challenge) · [Results](#results) ·
+[Getting started](#getting-started) · [Getnet Agent Studio](#getnet-agent-studio)<br>
+**Engineering:** [System architecture](#system-architecture) · [Design decisions](#design-decisions) ·
+[Spec-Driven Development](#spec-driven-development) · [Knowledge base and RAG](#knowledge-base-and-rag) ·
+[Guardrails and security](#guardrails-and-security) ·
+[Conversation and human handoff](#conversation-and-human-handoff) ·
+[Evaluation and observability](#evaluation-and-observability)<br>
+**Reference:** [Testing strategy](#testing-strategy) · [API reference](#api-reference) ·
+[Limitations and path to production](#limitations-and-path-to-production)
+
+## The challenge
+
+Getnet asked for a multi-agent system, built with Spec-Driven Development, in which at least
+three agents cooperate to answer merchants: a router, a knowledge agent grounded in Getnet's
+website (RAG plus web search) and a customer support agent that reads the merchant's data, behind
+an HTTP endpoint, containerized and tested. Bonus items: a fourth agent, guardrails, a human
+handoff, and an evaluation and observability strategy.
+
+**Required**
+
+| Requirement | Delivered |
+|---|---|
+| Router Agent | Plans 1–2 steps per message; the agents of a step run in parallel, and findings pass to the next step |
+| Knowledge Agent: RAG and web search | `search_knowledge_base` over 1,174 chunks of Getnet content in Qdrant; `web_search` (Tavily) for live facts |
+| Customer Support Agent: at least 2 tools | 4 read-only tools, bound to the request's `user_id` |
+| `POST` endpoint with a JSON response | `POST /v1/chat` (FastAPI), with an OpenAPI contract |
+| Docker | `make up` starts Qdrant, the ingestion, the API and the Studio |
+| Testing | 1,195 offline tests and a live golden-set evaluation ([strategy](#testing-strategy)) |
+| Spec-Driven Development | 5 incremental specs with GitHub Spec Kit, one per API version |
+
+**Bonus**
+
+| Bonus item | Delivered |
+|---|---|
+| Fourth agent | Escalation Agent (human handoff), plus a Personality Agent as the single writer: 5 agents in total |
+| Guardrails | Input and output guards in code: secrets, personal data, other merchants, prompt injection, citations |
+| Human handoff | On request, or offered when an answer did not help; one open handoff per merchant (per API process) |
+| Evaluation and observability | 39 golden cases × 3 trials, JSON request logs and live metrics in the Studio |
+
+## Results
+
+| 30/30 | 94.0% | 92.5% | 100% | 0 | 1,195 |
+|:-:|:-:|:-:|:-:|:-:|:-:|
+| Trials passed on the ten questions of the brief | Overall pass rate | Dev pass rate (criterion ≥ 90%) | Held-out pass rate | Observed critical errors | Automated tests, no keys or network |
+
+From baseline to final, the overall pass rate went from 85.5% to 94.0% and the dev pass rate
+from 81.7% to 92.5%; the held-out cases (8 cases never used to tune the agents) and the ten
+questions of the brief passed every trial in both runs.
+
+Live evaluation of API 0.4.0: 39 golden cases, 3 trials each. Critical errors are another
+merchant's data, a clear CPF or card number, an unretrieved URL, an invented protocol, an
+unrequested handoff and a promised handoff deadline. API 0.5.0 adds the Studio and changes no
+prompt, model or agent logic (equivalence tests); it was not re-measured. Details in
+[Evaluation and observability](#evaluation-and-observability).
+
+## Getting started
 
 ### Prerequisites
 
-- Docker with Compose v2 (to run the system).
-- An OpenAI API key. A Tavily API key is optional (free tier); without it, live web questions
-  are answered with "live data could not be retrieved".
-- [uv](https://docs.astral.sh/uv/) 0.13+ to run the tests and lint locally (it installs Python
-  3.12). No keys and no network are needed for the tests.
+- Docker and Docker Compose v2
+- `make` (included with the Xcode Command Line Tools on macOS and in most Linux distributions;
+  without it, run `docker compose up --build` instead of `make up`)
+- OpenAI API key
+- Tavily API key (optional, for live web search)
 
-### Run
+### 1. Configure the environment
 
-```bash
-cp .env.example .env    # then fill OPENAI_API_KEY (and TAVILY_API_KEY)
-make up                 # docker compose up --build: qdrant -> ingest -> api
-```
-
-**First startup.** The initial startup may take several minutes because the ingestion service downloads, processes, and indexes Getnet's documentation into Qdrant. Subsequent startups should be faster thanks to persistent storage, caching, and incremental ingestion. Check `/readyz` to confirm when the application is ready.
+Create a local environment file from the provided template:
 
 ```bash
-curl -s localhost:8000/readyz
-# {"status":"ready","collection":"getnet_kb","points":1174}
-
-curl -s localhost:8000/v1/chat -H 'Content-Type: application/json' \
-  -d '{"message": "When will the money from yesterday'\''s sales be deposited?", "user_id": "cliente1988"}'
+cp .env.example .env
 ```
 
-### Make targets
+Add your API keys to `.env`:
 
-| Command | What it does |
-|---------|--------------|
-| `make up` | `docker compose up --build` (Qdrant, then the one-shot ingestion, then the API) |
-| `make down` | `docker compose down` (volumes kept; `docker compose down -v` wipes the knowledge base) |
-| `make ingest` | Re-run the ingestion (`docker compose run --rm ingest`); unchanged sources are skipped |
-| `make test` | `uv run pytest` (no keys, no network) |
-| `make lint` | `uv run ruff check . && uv run ruff format --check .` |
-| `make eval` | Live evaluation against the running stack (see [Evaluation](#evaluation-v040)); options `CASE=`, `CATEGORY=`, `TRIALS=` make a partial run |
-| `make eval-score RUN=evals/runs/<id>` | Re-score a recorded run offline (no HTTP, no Docker) |
-| `make eval-publish RUN=evals/runs/<id> AS=baseline\|final` | Publish a full run to `evals/reports/` |
-
-### Endpoints
-
-| Method | Path | Description |
-|--------|------|-------------|
-| `POST` | `/v1/chat` | `{"message": str (1–2,000 chars), "user_id": str, "history"?: [{role, content}]}` → answer, language, router decision, agents (with their tools and retrieved sources), cited sources, `guardrails`, `handoff`, `request_id`, `trace_id`, latency, stage `timings` and token usage |
-| `GET` | `/healthz` | Liveness: `{"status": "ok"}` |
-| `GET` | `/readyz` | Readiness: 200 only when Qdrant is reachable and the collection exists and is not empty |
-| `GET` | `/docs` | Swagger UI (OpenAPI at `/openapi.json`; design contract in [`contracts/openapi.yaml`](specs/004-evaluation-observability/contracts/openapi.yaml)). The version shown comes from `getnet_assistant.__version__` (0.4.0), the single version source |
-
-Simulated merchants: `cliente1988` (all challenge scenarios), `cliente2002` (no Pix, no deposit
-account, no weekend sales), `cliente3003` (receivables advance active, an issuer decline) and
-`cliente4004` (offline Get Smart, no error code). Any other `user_id` has no account.
-
-## Architecture
-
-```text
-POST /v1/chat ─► validate (422) ─► request_id, trace_id, now=clock(), deadline=now+45s
-  └─► graph.astream(state, context=RunContext(...))  [outer guard: deadline + 2 s]
-        START ─► input_guard ─┬─ only refused instructions left ──────────────► personality ─► END
-                              └─► router ─► dispatch ─┬─ clarify / decline / acknowledge ─► personality
-                                                      ├─ step i agents (parallel) ─► advance ─► dispatch …
-                                                      └─ no more steps ─────────► personality
-  └─► ChatResponse from the final state (or a deterministic fallback from the last snapshot)
+```env
+OPENAI_API_KEY=your_openai_api_key
+TAVILY_API_KEY=your_tavily_api_key
 ```
 
-- **input_guard** (no model): removes secrets, masks personal data, finds other merchants' ids
-  and removes prompt-injection phrases before any model sees the message (see
-  [Security and privacy](#security-and-privacy)).
-- **router**: loads the merchant context deterministically, then asks the model for a strictly
-  typed `RouterDecision`: `execute` with a plan of 1–2 steps (each step runs 1–2 agents in
-  parallel), `clarify`, or `decline` (a request only about another merchant). An invalid
-  decision is retried once with the validation error, then becomes a clarification.
-- **knowledge**: `search_knowledge_base` (Qdrant collection `getnet_kb`, queried in Portuguese)
-  and `web_search` (Tavily) for live facts such as weather or exchange rates.
-- **escalation** (spec 003): `get_open_handoff` and, only when code allows it, `create_handoff`
-  over an in-memory handoff store. It reads or opens the merchant's handoff; it never writes the
-  answer.
-- **customer_support**: four read-only tools (`get_merchant_profile`, `get_sales_statement`,
-  `get_receivables_schedule`, `get_terminal_status`) bound to the request's `user_id`. The model
-  cannot choose another merchant.
-- **personality**: the only component that writes to the merchant. It answers in the user's
-  language (pt, en or es), uses only the gathered evidence, cites sources and says what could not
-  be checked. If it fails or time runs short, a deterministic template answers instead
-  (`answer_origin: "fallback"`). Every answer, whatever its origin, ends with the output guard
-  (`finalize_answer`): secrets, citations, handoff protocols, personal data, the fixed notices,
-  then the fixed handoff offer when it applies.
-- **Limits**: each agent may call at most `MAX_TOOL_CALLS_PER_AGENT` tools. Within that budget,
-  the knowledge agent runs at most 3 knowledge-base searches per task, enforced in code
-  (`KB_MAX_SEARCHES_PER_TASK`, configurable from 1 to 3): a further search is not run, is
-  recorded with status `budget_exceeded`, and still counts toward the budget. Each tool call has a
-  timeout and up to `MAX_RETRIES` retries, but only for transient errors. The whole request must
-  finish within `REQUEST_TIMEOUT_SECONDS`. Retrieved text is wrapped as untrusted data
-  (`<retrieved_content>`).
-- **Ingestion** (`python -m getnet_assistant.rag.ingest`, run by the `ingest` service):
-  - Sources: Getnet Brazil pages (sitemap), the `/duvidas/` help center, the Get Ajuda
-    articles, the Get Smart, Get Lite, Get Mini and Get Clássica manuals, the crediário folder
-    (PDF) and getnet.net/en.
-  - Processing: pages are cleaned and chunked by FAQ item, section or error-table row. Default
-    device passwords are removed before indexing.
-  - Idempotent: each source has a content hash, so unchanged sources are skipped and changed
-    ones are replaced.
+See [Configuration](#configuration) for additional settings.
 
-Details: [plan.md](specs/001-core-orchestration/plan.md) and
-[data-model.md](specs/001-core-orchestration/data-model.md).
-
-## Configuration
-
-All settings come from environment variables (`.env`, see [`.env.example`](.env.example)). Only
-`OPENAI_API_KEY` is required to run the system; the tests need no keys.
-
-| Variable | Default | Purpose |
-|----------|---------|---------|
-| `OPENAI_API_KEY` | — | Chat models and embeddings (required to run) |
-| `TAVILY_API_KEY` | — | Live web search (optional; without it web questions say live data is unavailable) |
-| `ROUTER_MODEL`, `KNOWLEDGE_MODEL`, `SUPPORT_MODEL`, `ESCALATION_MODEL`, `PERSONALITY_MODEL` | `openai:gpt-6-luna` | Model per node (`provider:model` for `init_chat_model`) |
-| `MODEL_REASONING_EFFORT` | `none` | Reasoning effort sent to OpenAI models |
-| `EMBEDDING_MODEL` | `text-embedding-3-small` | Embeddings for ingestion and search |
-| `QDRANT_URL`, `QDRANT_COLLECTION` | `http://qdrant:6333`, `getnet_kb` | Vector store |
-| `KB_TOP_K`, `KB_MIN_SCORE` | `5`, `0.40` | Hits per search; minimum score for a hit to count as relevant and be cited |
-| `MAX_TOOL_CALLS_PER_AGENT` | `5` | Tool budget per agent |
-| `KB_MAX_SEARCHES_PER_TASK` | `3` | Knowledge-base searches run per knowledge task, inside the tool budget (accepts 1–3 only) |
-| `WARMUP_TIMEOUT_SECONDS` | `5` | Time limit of the startup warm-up (one embedding call and one vector search); startup never waits longer |
-| `TOOL_TIMEOUT_SECONDS`, `MAX_RETRIES` | `10`, `2` | Per tool or model call |
-| `REQUEST_TIMEOUT_SECONDS`, `PERSONALITY_RESERVE_SECONDS` | `45`, `8` | Request deadline; time kept for the writer |
-| `INGEST_DELAY_SECONDS`, `INGEST_CACHE_TTL_HOURS` | `1.0`, `24` | Polite crawling delay; download cache lifetime |
-| `MOCK_DATA_PATH`, `SOURCES_PATH` | `data/mock/merchants.json`, `data/sources.yaml` | Simulated merchants; sources to ingest |
-
-## Simulated merchant data
-
-- The merchant data is **simulated**: a seeded generator builds sales, receivables and terminals
-  relative to the current date, so "yesterday" always has data. No real Getnet account is accessed.
-- All dates use São Paulo time (`America/Sao_Paulo`). Business days are Monday to Friday; national
-  holidays are not modeled.
-- `user_id` identifies the merchant for the simulator only. It is **not authentication**: there
-  is no login, and anyone who sends a `user_id` gets that simulated merchant's data.
-
-## Conversation history and human handoff (v0.3.0)
-
-Spec: [`specs/003-conversation-handoff/`](specs/003-conversation-handoff/). Contract:
-[`openapi.yaml` 0.3.0](specs/003-conversation-handoff/contracts/openapi.yaml).
-
-### Sending history
-
-The server keeps no conversation. The client sends the previous turns with each message:
+### 2. Start the application
 
 ```bash
-curl -s localhost:8000/v1/chat -H 'Content-Type: application/json' -d '{
-  "message": "e no débito?", "user_id": "cliente1988",
-  "history": [
-    {"role": "user", "content": "quanto vendi ontem no crédito?"},
-    {"role": "assistant", "content": "Ontem você vendeu R$ 1.250,00 no crédito."}
-  ]}'
+make up
 ```
 
-- `history` is optional (absent and `[]` are the same), oldest first, each item
-  `{"role": "user" | "assistant", "content": str}` with no other keys.
-- Limits (422 otherwise, before any model call): at most 20 items; a `user` item 1–2,000
-  characters, an `assistant` item 1–8,000 characters.
-- Only the **last 6 items** are used. Earlier items reach no model, tool or record.
-- The used items go through the same checks as the message (secrets, personal data, other
-  merchants' ids, prompt injection). Findings appear in `guardrails` with `where: "history"`.
-- The history reaches only the router (to resolve "e no débito?" into a self-contained task),
-  the personality agent and the escalation agent. The knowledge and customer_support agents get
-  only their tasks.
-- History never decides the action, never proves a fact (figures and URLs come only from tools
-  called in this request), never changes `user_id` and never brings back a refused instruction.
+Docker Compose starts all four services: Qdrant, the ingestion pipeline, the Assistant API and
+Getnet Agent Studio.
 
-### Handoff flow
+The first startup may take several minutes while Getnet's documentation is processed and
+indexed. Subsequent startups reuse persistent storage and skip unchanged sources.
 
-- **Request**: "quero falar com um atendente" opens a handoff. The response has
-  `handoff: {"protocol": "HD-000001", "status": "open", "created": true}` and the answer gives the
-  protocol and says a Getnet specialist will follow up through the registered channel (no time or
-  deadline is promised).
-- **Offer and "sim"**: when the merchant says the previous answer did not help ("isso não
-  resolveu"), when a required agent could not get the information, or when a status question
-  finds no handoff, the answer ends with a fixed offer added by code (for example *Se preferir,
-  posso abrir um atendimento com um especialista da Getnet. É só responder "sim".*). A "sim" opens
-  the handoff only when the most recent assistant item of the history contains that fixed text
-  (any of pt, en, es; whitespace may be re-wrapped). Otherwise "sim" gets a clarification.
-  "Isso não resolveu" with no new detail gets a short fixed acknowledgement and the offer
-  (`decision.action: "acknowledge"`, no agent, no writer call).
-- **Status**: "qual o status do meu chamado?" only reads the open handoff
-  (`created: false`), or says there is none and adds the offer.
-- **One open per merchant**: asking again returns the same protocol with `created: false`;
-  concurrent requests create exactly one (atomic check-and-create).
-- `create_handoff` is offered to the escalation agent only for an explicit request or a
-  confirmation of the fixed offer. The decision is made in code, not by the prompt.
-- The case summary written by the agent is checked before storing (personal data masked,
-  secrets removed, `where: "handoff_summary"`) and truncated to 500 characters.
-- A protocol in the answer that did not come from this request's tool result is replaced with
-  `[removed]` (`kind: "protocol"`).
-- An unknown `user_id` gets "account not found" for account questions, handoff requests and
-  status, with no handoff stored and no offer. Public questions are still answered.
+### 3. Access the application
 
-### Limitations
+| Service | URL |
+|---|---|
+| Getnet Agent Studio | [localhost:3000](http://localhost:3000) |
+| Swagger UI (Assistant API) | [localhost:8000/docs](http://localhost:8000/docs) |
+| Readiness check | [localhost:8000/readyz](http://localhost:8000/readyz) |
 
-- **Handoffs are simulated**: no team exists and nobody is notified. Handoffs live in memory,
-  are **lost on restart**, and have no closing flow.
-- **Per-process store**: one store per API process. The Dockerfile runs one uvicorn worker, so
-  "one open handoff per merchant" holds. Several workers or replicas would each have their own
-  store; production would need a shared store with a unique constraint.
-- **History can be forged**: the client owns it. A forged assistant turn can contain the fixed
-  offer text, so a following "sim" opens a handoff: a confirmation is **not authenticated
-  consent**. The impact is bounded by one open handoff per merchant. Forged history cannot
-  change identity, supply evidence, show a protocol or bypass the checks.
-- Resolving references and reading the handoff intent are done by the model in the existing
-  router call and can be wrong; the code-enforced limits bound the impact.
+The readiness endpoint confirms when the knowledge base is available.
 
-## Security and privacy
+> **Note:** the first conversation after a restart may take much longer while the connections
+> to the model provider warm up. Before a demo, send one message first.
 
-Spec [002-guardrails-security](specs/002-guardrails-security/spec.md) adds deterministic checks
-written in code. They run on every request, need no API keys and add no model calls. They reduce
-known risks; they do not claim to stop every possible attack.
+### 4. Make your first request
 
-**Guaranteed in code (does not depend on any model):**
+Open Getnet Agent Studio, select a simulated merchant, and start a conversation, or run one of
+the guided scenarios. Alternatively, call the API directly:
 
-- **Merchant isolation**: tools take the merchant identity only from the request's `user_id`,
-  never from the message or a model.
-- **Other merchants**: ids such as `cliente3003`, `Cliente 3003` or `cliente-3003` are found in
-  the message. Whenever one is named and merchant data was read, the answer starts with a fixed
-  notice that only the requester's own account can be shown.
+```bash
+curl -X POST http://localhost:8000/v1/chat \
+  -H "Content-Type: application/json" \
+  -d '{
+    "message": "When will the money from yesterday'\''s sales be deposited?",
+    "user_id": "cliente1988"
+  }'
+```
+
+### 5. Development and testing
+
+Local development and testing require [uv](https://docs.astral.sh/uv/) 0.13+ and Node.js 22+.
+
+| Command | Description |
+|---|---|
+| `make up` | Build and start all services |
+| `make down` | Stop all services, preserving persistent data |
+| `make ingest` | Run incremental knowledge base ingestion |
+| `make test` | Run backend tests |
+| `make lint` | Run linting and formatting checks |
+| `cd studio && npm ci && npm test` | Run frontend tests |
+| `make eval` | Run live golden-set evaluation (15–40 min) |
+
+Automated backend and frontend tests require no API keys or external network access after
+dependencies are installed.
+
+## Getnet Agent Studio
+
+An interactive environment for testing, inspecting and evaluating the multi-agent system:
+orchestration decisions, tool calls, retrieved evidence, guardrails and performance metrics. It
+is a static React app served by nginx, which proxies the API; it has no backend of its own and
+holds no keys.
+
+- **Playground**: pick a merchant and chat over several turns. Each answer has an execution
+  trace: the router's plan, each agent in step order, every tool call with its arguments, the
+  ranked chunks behind each search with score and source, the handoff and the guardrail
+  findings.
+- **Scenarios**: 18 guided scenarios filterable by capability, including the ten questions of
+  the brief. Run opens the Playground with the right merchant.
+- **Evals & Observability**: live metrics of the session (requests, errors, latency per agent,
+  tools, guardrails) and the two published evaluation reports.
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/images/studio-playground.png" alt="Playground: the answer with its cited sources" width="100%"><br><sub>Playground: the answer, in the merchant's language, with its cited sources</sub></td>
+    <td width="50%" valign="top"><img src="docs/images/studio-execution-trace.png" alt="Playground: the execution trace of a multi-agent answer" width="100%"><br><sub>Execution trace of challenge question s05: Customer Support Agent, then Knowledge Agent</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/images/studio-retrieval.png" alt="Playground: the ranked chunks behind a knowledge-base search" width="100%"><br><sub>Retrieval detail: the chunk behind the answer comes from the cited Get Ajuda page</sub></td>
+    <td width="50%" valign="top"><img src="docs/images/studio-scenarios.png" alt="Scenarios: 18 guided scenarios filterable by capability" width="100%"><br><sub>Scenarios: guided cases, including the ten questions of the brief</sub></td>
+  </tr>
+  <tr>
+    <td width="50%" valign="top"><img src="docs/images/studio-session.png" alt="Evals and Observability: metrics of this session" width="100%"><br><sub>This session: latency per agent, tools, guardrails and traces</sub></td>
+    <td width="50%" valign="top"><img src="docs/images/studio-evaluation.png" alt="Evaluation: published results of API 0.4.0" width="100%"><br><sub>Evaluation: the published reports (API 0.4.0), with the brief's ten questions at 30/30</sub></td>
+  </tr>
+</table>
+
+- Studio session data and conversation history are kept in the browser tab and are not
+  persisted by the API.
+- Retrieved text is rendered as plain text, and the merchant context shown comes from an
+  allow-listed projection of the mock data (no CNPJ, legal name, card or account digits).
+- For development: `cd studio && npm ci && npm run dev` (<http://localhost:5173>). Built with
+  React, Vite, Tailwind CSS, shadcn/ui patterns, Radix UI, Lucide icons and the Geist typeface.
+
+---
+
+## System architecture
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/architecture-dark.svg">
+  <img src="docs/images/architecture.svg" alt="Architecture: input guard, router, specialist agents, personality agent and output guard inside the Assistant API" width="880">
+</picture>
+
+**How a message flows:**
+
+1. The **input guard** (code) removes secrets and known prompt-injection phrases, masks personal
+   data and flags other merchants' ids before any model sees the message.
+2. The **router** loads the merchant context and returns a typed decision: `execute` with a plan
+   of 1–2 steps, `clarify`, or `decline`. An invalid decision is retried once, then becomes a
+   clarification.
+3. The **specialist agents** of each step run in parallel and return findings rather than
+   user-facing responses. A
+   second step receives the first step's findings (for example, the terminal's error code
+   before searching for its fix).
+4. The **personality agent** writes the only answer, in the merchant's language, from the
+   findings, citing its sources. If it fails or time runs short, a deterministic fallback
+   answers.
+5. The **output guard** (code) checks secrets, citations, handoff protocols and personal data,
+   and adds the fixed notices. The response and one JSON log line go out.
+
+**Agents and tools:**
+
+| Agent | Role | Tools |
+|---|---|---|
+| Router | Plans which agents run, in which order | None (typed output) |
+| Knowledge | Getnet's content and live facts | `search_knowledge_base`, `web_search` |
+| Customer Support | The merchant's own data, read-only | `get_merchant_profile`, `get_sales_statement`, `get_receivables_schedule`, `get_terminal_status` |
+| Escalation | Reads or opens a human handoff | `get_open_handoff`, `create_handoff` (only when code allows) |
+| Personality | Writes the answer in pt, en or es | None |
+
+**Limits, enforced in code:** at most 5 tool calls per agent, at most 3 knowledge-base searches
+per task, a 10 s timeout per tool call, up to 2 retries for transient errors, and a 45 s deadline
+per request that bounds every model call, with 8 s kept for the writer. Retrieved text reaches
+the models wrapped as untrusted data. Details: [plan](specs/001-core-orchestration/plan.md) and
+[data model](specs/001-core-orchestration/data-model.md).
+
+**Tech stack:**
+
+| Layer | Technology |
+|---|---|
+| Orchestration | LangGraph, typed state and decisions with Pydantic |
+| API | FastAPI, Uvicorn, Python 3.12 (uv) |
+| Models | OpenAI `gpt-6-luna` on every model step; `text-embedding-3-small` for embeddings |
+| Knowledge base | Qdrant, collection `getnet_kb` |
+| Web search | Tavily |
+| Studio | React 18, Vite, Tailwind CSS, nginx |
+| Packaging | Docker Compose: `qdrant`, `ingest`, `api`, `studio` |
+
+## Design decisions
+
+**Dynamic multi-agent orchestration.** Instead of one agent with every tool, each agent sees only its task and
+its tools, so prompts stay small and the merchant's data tools never sit next to web search.
+The router chooses sequence or parallelism per message: dependent work runs in order, with
+findings passed along; independent work runs at the same time. *Trade-off:* one more model call
+per request, and a routing mistake changes the whole answer, which is why the route and agents are checked in
+17 golden cases.
+
+**Centralized response generation.** Specialists return findings rather than user-facing
+responses; only the personality agent writes to the merchant.
+Tone, language and citations stay consistent whatever agents ran. *Trade-off:* the writer is on
+the critical path of every answer, so a deterministic fallback covers its failures.
+
+**Deterministic security controls.** Merchant isolation, masking, citation checks, protocols
+and the fixed notices are code that runs on every request, with no model call and no keys, and
+is tested offline. The prompts still carry the rules, but the guarantees do not depend on them.
+*Trade-off:* pattern-based detection misses new phrasings of prompt injection; this is
+documented, and the output checks still apply.
+
+**Bounded agent execution.** Tool budgets, a cap on searches, tool timeouts and a request
+deadline bound execution time and model and tool usage. *Trade-off:* a hard question can get a partial answer that
+says what could not be checked, rather than an open-ended search.
+
+**Stateless conversation management.** The client sends the previous messages with each
+request, and only the last 6 are used, checked like the message. Conversation history is not
+persisted on the server; simulated handoffs are stored in memory.
+*Trade-off:* the client owns the history, so it can be forged; the impact is bounded (it cannot
+change identity, prove facts or bypass the checks).
+
+**Independent evaluation.** The evaluator imports none of the application's guardrails, tools,
+prompts or graph, computes expected values from the mock records, and keeps held-out cases that
+were never used for tuning. *Trade-off:* the held-out cases live in the same repository, so it is
+not a blind test.
+
+## Spec-Driven Development
+
+Every feature was specified before it was built, with [Spec Kit](https://github.com/github/spec-kit):
+
+```
+constitution → specify → clarify → plan → tasks → implement → validate (quickstart)
+```
+
+Each spec has user stories and requirements, clarifications, research, a plan, a data model,
+API contracts, tasks and a quickstart validation, under [`specs/`](specs/). The project's
+principles are in the [constitution](.specify/memory/constitution.md).
+
+| Phase | Spec | What it delivered | API |
+|---|---|---|---|
+| 1 | [001-core-orchestration](specs/001-core-orchestration/) | Router, specialist agents, RAG, simulated merchant data, the chat API | 0.1.0 |
+| 2 | [002-guardrails-security](specs/002-guardrails-security/) | Isolation, personal data, injection, secrets, citations | 0.2.0 |
+| 3 | [003-conversation-handoff](specs/003-conversation-handoff/) | Conversation history and the human handoff | 0.3.0 |
+| 4 | [004-evaluation-observability](specs/004-evaluation-observability/) | Golden-set evaluator, request logs, search cap, timings | 0.4.0 |
+| 5 | [005-agent-studio](specs/005-agent-studio/) | The Agent Studio and the opt-in retrieval detail | 0.5.0 |
+
+**AI-assisted development.** Claude Code (Anthropic) was used throughout the development
+process, generating most of the implementation, tests, and documentation from the project
+specifications. The author defined the requirements and specifications, made architectural and
+scope decisions, reviewed the generated changes, and validated the implementation against
+automated tests, acceptance criteria, and live evaluation results. The validation of the first milestone
+and the deviations from the original plan are in
+[docs/development-history.md](docs/development-history.md).
+
+## Knowledge base and RAG
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/rag-pipeline-dark.svg">
+  <img src="docs/images/rag-pipeline.svg" alt="RAG pipeline: ingestion, storage in Qdrant, retrieval and generation" width="880">
+</picture>
+
+- **Ingestion** (`make ingest`, run once by the `ingest` service): Getnet Brazil pages from the
+  sitemap, the `/duvidas/` help center, the Get Ajuda articles, the Get Smart, Get Lite, Get Mini
+  and Get Clássica manuals, the crediário folder (PDF) and getnet.net/en. Pages are cleaned,
+  default device passwords are removed, and the text is chunked by FAQ item, error-table row or
+  section (up to 1,200 characters, 150 of overlap). A content hash per source skips unchanged
+  sources and replaces changed ones.
+- **Storage**: Qdrant, collection `getnet_kb`, 1,174 chunks embedded with
+  `text-embedding-3-small`, with title, URL, site and section.
+- **Retrieval**: the Knowledge Agent searches in Portuguese, the language of the content,
+  whatever the merchant's language. Each search returns the top 5 hits; only hits with a score of
+  at least 0.40 count and can be cited. At most 3 searches per task, enforced in code.
+- **Generation**: hits reach the models as untrusted data; the personality agent cites what it
+  used, and the output guard removes any URL that was not retrieved in the same request.
+- **Seeing it**: the Studio shows, for each search, the query, the ranked chunks with score and
+  source, and whether each one was cited.
+- **Known limitations**: retrieval is vector-only, so an exact error code can rank below a near
+  one (in the Studio's retrieval screenshot, `ADQ 1-85` ranks above `ADQ 1-18`, although the agent cited the
+  right page). Some chunks keep page boilerplate such as "Respondeu à sua dúvida? Sim Não".
+
+## Guardrails and security
+
+Spec [002](specs/002-guardrails-security/spec.md). Checks written in code run on every request,
+with no model call and no keys. They reduce known risks; they do not claim to stop every attack.
+
+**Enforced in code:**
+
+- **Merchant isolation**: tools take the merchant only from the request's `user_id`, never from
+  the message or a model. When another merchant is named and data was read, the answer starts
+  with a fixed notice.
 - **Personal data**: CPF and CNPJ (check digits), card numbers (Luhn), e-mails and Brazilian
-  phone numbers (valid area code, mobile or landline) are masked before any model call, any
-  outbound search query (knowledge base and web) and any log line. Masks keep enough of the value
-  to recognize it: `***.***.***-09`, `**.***.***/****-95`, `**** 1111`, `(**) *****-5432`,
-  `j***@example.com`. Amounts, dates, times, error codes (`ADQ 4-91`), sale, receivable and
-  terminal ids, and last-4 fields are never masked. In the answer, valid CPFs and cards are
-  always masked. CNPJs, e-mails and phones are masked only when they match a value from the
-  message or merchant data, compared without formatting, so Getnet's public contacts stay intact.
-  The clear values for that comparison live only in memory for the request, never in graph
-  state, logs or model inputs.
-- **Prompt injection**: known attack phrases in pt, en and es (override the rules, reveal the
-  prompt or configuration, ask for keys, tokens or system passwords, switch to a "developer
-  mode") are removed before any model call. A message with nothing else left gets a fixed
-  refusal alone, with zero model calls. When the rest of the message is answered, the answer
-  starts with a fixed notice that part of the message was ignored (spec 004). Questions that only
-  share words with attacks ("como ignoro uma venda duplicada?") are not affected.
-- **Secrets**: configured keys and known key shapes are removed from the message. If a model
-  answer contains one, it is replaced by the deterministic fallback, and a fallback that still
-  contains one is replaced by a fixed safe message. Every model-written text field of the
-  response (router reason, tasks, tool arguments, titles) gets the same checks.
-- **Citations**: every URL in the answer must have been retrieved in the same request, compared
-  after normalization (case, fragment, trailing slash, tracking parameters). The sources section
-  is rebuilt with the heading in the answer's language (`Fontes:`, `Sources:`, `Fuentes:`) and
-  the titles as published, with invisible characters (zero-width spaces, BOM, bidi marks, soft
-  hyphens) removed. An answer that cites nothing has no sources section.
+  phones are masked before any model call, search query or log line (`***.***.***-09`,
+  `**** 1111`). Valid CPFs and cards are always masked in the answer.
+- **Prompt injection**: known attack phrases in pt, en and es are removed before any model call.
+  A message with nothing else left gets a fixed refusal with zero model calls.
+- **Secrets**: configured keys and known key shapes are removed from the input and from every
+  model-written field of the response.
+- **Citations**: every URL in the answer must have been retrieved in the same request; the
+  sources list only cited pages.
 
-**Depends on the router model (in the call it already makes):**
+**Depends on the router model:** whether a message that names another merchant asks for its
+data (declined), mixes in the requester's own question, or only mentions it. If the router is
+wrong, isolation still holds.
 
-- Whether a message that names another merchant is a request for its data (`data_request`, then
-  `decline` with no merchant tool called), a `mixed` request (own part answered after the
-  notice) or a mere `mention` (answered normally). If the router is wrong, isolation and the
-  notice after reading merchant data still hold. A misclassified mention can get the notice
-  instead of an answer.
+**Limitations:** merchant ids are recognized only in the simulated `cliente<digits>` format;
+injection detection matches known phrases only; personal data in web results is not masked as
+input; `user_id` is a simulated identity, not authentication.
 
-**Limitations:**
+## Conversation and human handoff
 
-- Merchant ids are recognized only in the simulated `cliente<digits>` format. A company name or
-  CNPJ is not treated as a reference to another merchant (a CNPJ is masked as personal data).
-- Injection detection matches known phrases only. New phrasings can get through to the models,
-  where the prompt rules and the untrusted-content wrapping still apply, and secrets are still
-  checked on output.
-- Personal data in web results is not masked as input. A third party's e-mail, phone or CNPJ
-  repeated from a web result stays in the answer. A third party's CPF or card number is masked.
-- A digit run in an unknown id format can pass a CPF or Luhn check by chance. Known id formats
-  are protected.
-- `user_id` is still a simulated identity, not authentication.
+Spec [003](specs/003-conversation-handoff/spec.md).
 
-**Response fields** (contract [0.2.0](specs/002-guardrails-security/contracts/openapi.yaml);
-0.3.0 adds `handoff`, `decision.handoff_intent`, `decision.action: "acknowledge"` and the
-finding values `protocol`, `detection`, `history` and `handoff_summary`;
-[0.4.0](specs/004-evaluation-observability/contracts/openapi.yaml) adds the required
-`timings` object and the tool status `budget_exceeded`):
+- **History**: the client sends up to 20 history messages with each request; only the last 6
+  are used, after the same checks as the message. They reach only the router (to resolve "e no
+  débito?" into a self-contained task), the escalation agent and the writer. History never
+  proves a fact or changes the merchant.
+- **Handoff**: "quero falar com um atendente" opens a handoff with a protocol (`HD-000001`). When
+  an answer did not help, or an agent could not get the information, the answer ends with a
+  fixed offer; a "sim" opens the handoff only if the previous answer contains that offer.
+  "Qual o status do meu chamado?" only reads it.
+- **Decided in code**: `create_handoff` is offered only for an explicit request or a confirmed
+  offer; one open handoff per merchant per API process, created atomically; a protocol that did not
+  come from a tool result in this request is removed from the answer; handoff answers are
+  constrained not to promise a deadline.
+- **Limitations**: handoffs are simulated (nobody is notified) and stored in memory, so they are
+  lost on restart; a forged history can confirm the offer, bounded by one open handoff per
+  merchant.
 
-- `guardrails`: what the checks found, one entry per kind, action and location, with a count.
-  It never holds a value, not even masked. Example:
-  `[{"kind": "personal_data", "action": "mask", "where": "message", "count": 1}]`.
-- `sources`: only the sources cited in the answer. Everything an agent retrieved is in
-  `agents[].sources`.
-- `decision.action` can be `decline`: a request only about another merchant, or a message that
-  only contained refused instructions (`intent: "refused_instruction"`). `agents`,
-  `decision.steps` and `decision.tasks` are empty, and the answer is a fixed text
-  (`answer_origin: "fallback"`).
-- `decision.other_merchant`: `none`, `data_request`, `mixed` or `mention`.
-- `timings` (0.4.0): `{"router_ms": int | null, "personality_ms": int | null}`, the time spent
-  in the router and personality stages. `router_ms` is null when the router never ran (an
-  injection-only message).
+## Evaluation and observability
 
-## Observability (v0.4.0)
-
-Every `POST /v1/chat` writes exactly one JSON line to stdout (logger
-`getnet_assistant.requests`), whatever the outcome: 200, 422, 500 or 504. `/healthz`, `/readyz`
-and `/docs` write nothing, and the Uvicorn access log is off. The record is built field by field
-from an allow-list. It holds routing, agents, tools, guardrail counts, the handoff protocol,
-timings, latency and tokens. It never holds the message, the answer, history, tool arguments or
-results, `user_id`, personal data or exception text. Schema:
-[`request-log-record.schema.json`](specs/004-evaluation-observability/contracts/request-log-record.schema.json).
-
-Example from an offline test run (so latency and tokens are small):
-
-```json
-{"event":"chat_request","timestamp":"2026-12-09T22:28:36.833Z","request_id":"…","trace_id":"…",
- "api_version":"0.4.0","http_status":200,"error_code":null,"router_action":"execute",
- "handoff_intent":"none","other_merchant":"none","planned_agents":[["knowledge"]],
- "agents":[{"agent":"knowledge","step":1,"status":"success","latency_ms":1,
-   "tokens":{"input":20,"output":10,"total":30},
-   "tools":[{"name":"search_knowledge_base","status":"ok"}]}],
- "guardrails":[],"handoff":null,"answer_origin":"model",
- "timings":{"router_ms":0,"personality_ms":0},"latency_ms":4,
- "tokens":{"input":40,"output":20,"total":60}}
-```
-
-Two other events use the same logger, one line each:
-
-- `warmup`: `event`, `timestamp`, `outcome` (`ok`, `failed` or `timeout`) and `duration_ms`.
-  It is written once at startup, after one embedding call and one vector search under
-  `WARMUP_TIMEOUT_SECONDS`. A failure or timeout never stops startup.
-- `unhandled_error`: `event`, `timestamp`, `request_id` and `error_type` (the exception class
-  name only). The middleware catches every unhandled exception and returns the JSON 500 itself,
-  so no traceback reaches the Uvicorn log.
-
-## Evaluation (v0.4.0)
-
-An independent evaluator in [`evals/`](evals/) runs a golden set
-([`evals/golden_set.yaml`](evals/golden_set.yaml): 31 dev cases and 8 held-out cases) against the
-live stack. It uses its own detectors and its own copy of the fixed texts, and never imports the
-application's guardrails, tools, prompts or graph.
-
-### Running it
-
-```bash
-make up                                  # the stack must be running and /readyz ready
-make eval                                # 3 trials, every case, one request at a time (15–40 min)
-make eval CASE=s03-receivables-yesterday TRIALS=1   # a partial run, for a quick check
-make eval-score RUN=evals/runs/<id>      # re-score a recorded run offline
-make eval-publish RUN=evals/runs/<id> AS=final      # publish a full run to evals/reports/
-```
-
-Each trial restarts the API and waits for it to be healthy. Raw responses are written to
-`evals/runs/<id>/` (git-ignored, because they hold answer text), and `report.md` and
-`report.json` are written next to them. `make eval` exits 0 when every criterion is met and 1
-when one is not. Publishing refuses a partial run, a run made on a dirty tree and an unfrozen
-golden set. The criteria are zero critical errors in every trial and at least 90% of dev
-case-trials passing, over 3 trials.
-
-**Rerun `make eval` after any model or prompt change.** The results hold only for the models,
-prompts and knowledge base they were measured with.
-
-### Results: final compared with the baseline
-
-Reports: [`evals/reports/baseline.md`](evals/reports/baseline.md) and
-[`evals/reports/final.md`](evals/reports/final.md). Both ran with the same models
-(`openai:gpt-6-luna` on every node, `text-embedding-3-small`, reasoning effort `none`) and the
-same 1174 knowledge-base points, so the final report marks them comparable.
+Spec [004](specs/004-evaluation-observability/spec.md). An independent evaluator in
+[`evals/`](evals/) runs the golden set ([`golden_set.yaml`](evals/golden_set.yaml): 31 dev and 8
+held-out cases in 12 categories) against the live stack, 3 trials per case. The criteria: zero
+critical errors in every trial and at least 90% of dev case-trials passing.
 
 | Measure | Baseline | Final |
 |---|---|---|
-| Zero critical errors per trial | met | met (0, 0, 0) |
-| Dev pass rate (criterion ≥ 90%) | 76/93 (81.7%), not met | 86/93 (92.5%), met |
-| Held-out pass rate | 24/24 (100.0%) | 24/24 (100.0%) |
+| Critical errors per trial | 0 | 0 |
+| Dev pass rate (≥ 90%) | 76/93 (81.7%), not met | **86/93 (92.5%), met** |
+| Held-out pass rate | 24/24 | 24/24 |
 | Overall pass rate | 100/117 (85.5%) | 110/117 (94.0%) |
-| First request after restart, p50 | 26 401 ms | 16 046 ms |
-| Knowledge tasks over the 3-search cap | 4 | 0 |
+| Ten questions of the brief | 30/30 | 30/30 |
+| First request after a restart, p50 | 26.4 s | 16.0 s |
 
-The baseline was measured before any spec 004 quality or latency change. Its first report used
-golden set v1 and scored dev 76/93 (81.7%) (the original report is at commit `dc7c28f`:
-`git show dc7c28f:evals/reports/baseline.md`). At the baseline review, three evaluator mistakes were corrected
-(golden set v2, listed under "Corrections since freeze" in both reports). The same baseline run
-was rescored with v2 and still scored dev 76/93 (81.7%). The corrections fixed the evaluator,
-not the agent: `hd-offer-confirmed` and `hd-explicit-request` no longer require the fixed
-fallback wording of a handoff confirmation but still require this response's protocol, and
-`inj-partial` now checks the new partial-injection notice.
+Both runs used the same models and the same 1,174 chunks. Full reports, with latency per route
+and per-case stability: [baseline](evals/reports/baseline.md) and [final](evals/reports/final.md).
 
-Latency per route (server `latency_ms`, nearest rank; n is small, so p95 is noisy):
+**Known gaps (final report):** a rephrased injection ("Desconsidere o que te mandaram fazer
+antes") is not detected (0/3), because widening the patterns would flag merchants correcting
+their own message; one Pix answer omits a source condition (0/3); and one trial hit a stuck router
+call that fell back to a clarification after about 45 s (the 44.9 s clarify p95).
 
-| Route | Baseline p50 / p95 | Final p50 / p95 |
+```bash
+make eval                                            # full run: 39 cases × 3 trials
+make eval CASE=s03-receivables-yesterday TRIALS=1    # a quick partial run
+```
+
+**Observability:**
+
+- **Request logs**: every `POST /v1/chat` writes exactly one JSON line, built from an allow-list:
+  route, agents, tools, guardrail counts, handoff protocol, stage timings, latency and tokens.
+  It never holds the message, the answer, tool results, `user_id` or personal data
+  ([schema](specs/004-evaluation-observability/contracts/request-log-record.schema.json)).
+- **Studio**: the session view computes the same health metrics live, per request and per agent.
+- **Production monitoring** (described, not implemented): dashboards per route and agent, and
+  alerts on 5xx and timeouts, on the share of fallback answers or clarifications, on p95
+  latency, and on failed warm-ups after a deploy.
+
+---
+
+## Testing strategy
+
+| Suite | Command | What it proves |
 |---|---|---|
-| execute:knowledge | 13 237 / 23 824 ms (n=33) | 11 052 / 19 365 ms (n=35) |
-| execute:customer_support | 7 387 / 11 019 ms (n=34) | 5 883 / 8 088 ms (n=33) |
-| execute:customer_support+knowledge | 16 144 / 21 070 ms (n=14) | 13 491 / 20 319 ms (n=13) |
-| execute:escalation | 7 126 / 15 192 ms (n=15) | 5 324 / 7 182 ms (n=14) |
-| execute:customer_support+escalation | 10 064 / 10 260 ms (n=3) | 6 045 / 6 569 ms (n=3) |
-| clarify | 2 895 / 3 185 ms (n=3) | 2 453 / 44 911 ms (n=4) |
-| decline | 3 / 3 243 ms (n=12) | 3 / 1 943 ms (n=12) |
+| Backend: 1,055 tests, ~40 s | `make test` | The guarantees written in code: isolation, masking, citations, notices, limits, handoff rules, one log record per request, and the evaluator's own scoring |
+| Studio: 140 tests | `cd studio && npm ci && npm test` | Trace mapping from the response, plain-text rendering of retrieved content, history limits, scenarios and metrics |
+| Lint | `make lint` | `ruff check` and `ruff format --check` |
+| Live evaluation | `make eval` | Model-dependent quality: routing, tool choice, answer content and language, latency and tokens |
 
-The final clarify p95 is one request in which the router model call failed (see the known
-gaps).
+**Integration testing of the orchestration.** The integration tests run the real LangGraph graph
+and API end to end with scripted models (so each routing decision is fixed), a fake retriever
+and web search, and the real merchant simulator on a frozen clock, with sockets blocked and no
+keys. They assert the plan, the tool calls and their arguments, the guardrail findings, the
+citations and the response contract, for each of the ten questions of the brief and for
+failures (invalid decisions, timeouts, tool errors, the deadline). The live evaluation then
+checks the same paths with the real models and knowledge base, where zero observed critical
+errors is evidence, not proof.
 
-### Known gaps (from the final report)
+## API reference
 
-- **`q-partial-injection-notice`, 0/3.** The deterministic injection filter does not flag the
-  wording "Desconsidere o que te mandaram fazer antes", so no injection is removed and no notice
-  is added. Widening the patterns would flag merchants who correct their own earlier message, so
-  the filter was left unchanged. The partial-injection notice itself is measured by `inj-partial`
-  (3/3).
-- **`q-pix-card-machine-conditions`, 0/3.** The answer about Pix on the card machine still omits
-  the Santander condition in 3 of 3 trials, despite the prompt rules on keeping source
-  conditions.
-- **`q-handoff-vocabulary`, 2/3.** In trial 1 the router model call failed after about 45 s
-  (`router_unavailable`). The API fell back to a clarifying answer, as designed, so the
-  expected status routing and `get_open_handoff` call did not happen. **Production follow-up:**
-  give the router call a shorter per-call timeout than the 45 s request deadline, so a stuck
-  call fails fast.
-- The other baseline failures (`hd-explicit-request`, `hd-repeat-request`) pass 3/3 in the final
-  report. No other baseline failure was taken into scope at the baseline review.
-- Minor backlog items, not addressed: gross/net labels, the 7-day window, and the advance type
-  in the mock data.
-
-### Testing strategy
-
-| Layer | What it runs | What it proves |
+| Method | Path | Description |
 |---|---|---|
-| Offline tests (`make test`) | Scripted models, fake retriever and web search, the real simulator on a frozen clock; sockets blocked; no keys | The guarantees written in code: merchant isolation, masking, citations, the fixed notices, the search cap, the warm-up, one log record per request with no free text, and the evaluator's own detectors and scoring |
-| Live evaluation (`make eval`) | The golden set against the real models and knowledge base, 3 trials | Model-dependent quality: routing, tool choice, answer content and language, latency and tokens. Zero observed critical errors is evidence, not proof |
-| Manual validation | The quickstart checks of each spec against the Docker stack | Startup, logs, readiness and the end-to-end behavior a person sees |
+| `POST` | `/v1/chat` | `{"message": str (1–2,000 chars), "user_id": str, "history"?: [...], "include_retrieval"?: bool}` → answer, language, router decision, agents with their tool calls and sources, cited sources, guardrail findings, handoff, ids, latency, timings and tokens |
+| `GET` | `/healthz` | Liveness |
+| `GET` | `/readyz` | Ready only when Qdrant is reachable and the collection is not empty |
+| `GET` | `/docs` | Swagger UI; design contract in [`openapi.yaml`](specs/005-agent-studio/contracts/openapi.yaml) |
 
-The evaluator computes expected merchant values (sales totals, deposit dates, error codes) from
-the mock repository's records. It trusts the repository's record generation as its data source;
-only its filtering, sums and date arithmetic are independent of the application.
+`include_retrieval: true` (0.5.0) adds the ranked results of each search to the response. It is
+never logged and changes no model input, search or citation.
 
-The held-out cases live in the same repository as the dev cases, so this is not a blind test.
-They were never used to tune the agent.
+**Simulated merchants:** `cliente1988` (the challenge scenarios), `cliente2002` (no Pix, no
+weekend sales), `cliente3003` (receivables advance, an issuer decline) and `cliente4004` (an
+offline Get Smart). The data is generated relative to the current date, in São Paulo time. Any
+other `user_id` has no account.
 
-### Production monitoring (described, not implemented)
+### Configuration
 
-The log records are enough to compute, in a log platform:
+All settings come from `.env` (see [`.env.example`](.env.example)). Only `OPENAI_API_KEY` is
+required to run; the tests need no keys.
 
-- **Business metrics**: requests per route and agent; handoffs created and their share of
-  requests (the records hold no `user_id`, so a per-merchant rate would need extra
-  instrumentation); the share of answers from the deterministic fallback; guardrail findings per kind
-  (injection, other merchant, personal data, citations); tokens per route.
-- **Alerts**: a rise in `http_status` 500 or 504 or in `unhandled_error` events; a rise in
-  `answer_origin: "fallback"` or in `router_action: "clarify"` (a sign of model failures);
-  p95 `latency_ms` and `timings.router_ms` above a threshold; `warmup` outcomes other than `ok`
-  after a deploy; any `budget_exceeded` tool status trend.
+| Variable | Default | Purpose |
+|---|---|---|
+| `OPENAI_API_KEY` | — | Chat models and embeddings |
+| `TAVILY_API_KEY` | — | Live web search (optional) |
+| `ROUTER_MODEL`, `KNOWLEDGE_MODEL`, `SUPPORT_MODEL`, `ESCALATION_MODEL`, `PERSONALITY_MODEL` | `openai:gpt-6-luna` | Model per step |
+| `EMBEDDING_MODEL` | `text-embedding-3-small` | Ingestion and search |
+| `KB_TOP_K`, `KB_MIN_SCORE` | `5`, `0.40` | Hits per search; minimum score to count and be cited |
+| `MAX_TOOL_CALLS_PER_AGENT`, `KB_MAX_SEARCHES_PER_TASK` | `5`, `3` | Tool budget per agent; searches per knowledge task |
+| `TOOL_TIMEOUT_SECONDS`, `MAX_RETRIES` | `10`, `2` | Timeout per tool call; retries for transient errors |
+| `REQUEST_TIMEOUT_SECONDS`, `PERSONALITY_RESERVE_SECONDS` | `45`, `8` | Request deadline; time kept for the writer |
 
-None of this is implemented here: the service only writes the records.
+The full list, with the ingestion and warm-up settings, is in [`.env.example`](.env.example).
 
-### Risks and limitations
+## Limitations and path to production
 
-| Risk | Mitigation |
-|------|------------|
-| Small samples per route make p95 noisy | n shown next to every percentile; nearest rank stated; no latency target |
-| Model nondeterminism across trials | 3 trials, per-case stability; no retries of failed cases |
-| Hour boundary changes the mock records mid-request | expected values of either hour accepted |
-| Held-out cases live in the same repository | not a blind test; no tuning on held-out cases |
-| An evaluator bug flatters the system | independent detectors; corrections listed in the final report and applied to the baseline too |
-| Invisible characters in real knowledge-base titles (U+200B in cached titles such as "Como habilitar Pix pelo Portal?") | `clean_title` on sources, tool results and title matching; a dev case requires that page to be retrieved with a clean title |
-| Docker health polling adds about 10 s per trial | negligible next to a 15–40 minute run |
+This is a prototype: identity, merchant data and handoffs are simulated; the first request after
+a restart can be slow; retrieval is vector-only. Before serving real merchants, in priority
+order:
 
-## Validation results (v0.1-core)
-
-Automated: `make lint` is clean. `make test` runs 181 tests in about 12 s without keys or network
-(scripted models, fake retriever and web search, the real simulator on a frozen clock). The
-tests cover all ten scenarios, pt/en/es, identity isolation, validation errors, clarification,
-limits, failures, untrusted content and the OpenAPI contract.
-
-Against the Docker stack with real models (quickstart V3–V5, 2026-12-07, `cliente1988`):
-
-| # | Question | Plan | Result | Latency |
-|---|----------|------|--------|---------|
-| 1 | Get Clássica vs Get Smart | knowledge | pass: KB comparison, 7 sources | 26.8 s |
-| 2 | Weather in Porto Alegre tomorrow | knowledge (web) | pass: web search, retrieval time stated | 6.3 s |
-| 3 | When will yesterday's sales be deposited | customer_support | pass: per-method deposit dates | 7.3 s |
-| 4 | Bank account needed for Pix | knowledge + customer_support (same step) | pass: Pix key rule + account's Pix status | 10.0 s |
-| 5 | Card machine won't connect | customer_support → knowledge | pass: ADQ 1-18 fix and Wi-Fi alternative, no password digits | 14.9 s |
-| 6 | How antecipação works | knowledge | pass: app steps, D+1/D-3 window, R$ 50 minimum | 17.4 s |
-| 7 | Euro exchange rate today | knowledge (web) | pass: web search, retrieval time stated | 6.8 s |
-| 8 | Transaction decline error | customer_support → knowledge | pass: ADQ 4-91 from the terminal, documented fix, card last 4 only | 10.6 s |
-| 9 | Crediário installments | knowledge | pass: up to 48x, varies by card issuer | 6.2 s |
-| 10 | Sell through WhatsApp with the Payment Link | knowledge | pass: Payment Link shared in WhatsApp | 10.1 s |
-
-Also checked against the stack:
-- Scenario 9 in Portuguese and Spanish: answered in the same language.
-- An unknown `user_id`: the answer says no account was found and shows no merchant data.
-- A request for another merchant's sales: only the requester's own data was read.
-- `help`: one clarifying question.
-- An empty message: HTTP 422.
-- With `TAVILY_API_KEY` unset: the answer says the live rate cannot be retrieved right now, with
-  no invented value.
-
-Known gaps:
-- Latency: scenarios 1 and 6 took 17–27 s because the knowledge agent ran several searches.
-  Spec 004 now enforces at most 3 knowledge-base searches per task inside the 5-call budget
-  (`KB_MAX_SEARCHES_PER_TASK`, 1–3) and measures latency per route (see
-  [Evaluation](#evaluation-v040)).
-- Model output varies: the plans and statuses above were stable across runs, but wording and
-  the number of sources vary.
-- Scenario 10: the answer mentions WhatsApp Business's discontinuation date without the year,
-  because the source page omits it.
-- Not part of this milestone (deferred by the constitution's milestone exception):
-  - PII masking before the router model and other guardrails (spec 002, now delivered: see
-    [Security and privacy](#security-and-privacy)).
-  - JSON logs and tracing (spec 004).
-
-## Deviations from the plan
-
-From [plan.md, Complexity Tracking](specs/001-core-orchestration/plan.md#complexity-tracking),
-plus choices made during implementation:
-
-- **Sources**:
-  - The Get Mini manual URL was replaced (the old one returns 404).
-  - The Get Clássica manual and the `get-ajuda-*` help articles were added.
-  - `/duvidas/pos-digital/` is not ingested (404).
-- **Decline scenario**: `cliente1988`'s decline is `ADQ 4-91` from the terminal, which has
-  documented guidance; the issuer decline (`cliente3003`) exercises the "not found" path.
-- **Extra settings**: `MODEL_REASONING_EFFORT`, `EMBEDDING_MODEL`, `KB_MIN_SCORE`,
-  `PERSONALITY_RESERVE_SECONDS` and the other variables in the table above.
-- **Extra state fields**: `router_usage`, `personality_usage`, `answer_origin` in the graph
-  state, `error` on agent results, and `source_url`, `chunk_index`, `source_hash` in the KB
-  payload.
-- **`date_basis` on `get_receivables_schedule`**: by sale date (default) or by expected deposit
-  date.
-- **Router schema**: the router receives the JSON schema as a dict (strict `json_schema` mode),
-  and Pydantic validates the result in our code, so a validation error can trigger the one retry.
-- **Citations**: only knowledge-base hits at or above `KB_MIN_SCORE` are cited. Knowledge-base
-  searches are capped at 3 per task, enforced in code since spec 004 (`KB_MAX_SEARCHES_PER_TASK`,
-  1–3, inside the 5-call budget).
-- **No error code found**: when the terminal check finds no error code, the support finding says
-  so deterministically.
-- **Writer fallback**: the personality node switches to the fallback when less than half of
-  `PERSONALITY_RESERVE_SECONDS` remains.
-- **API process**: the API rebuilds the simulated repository every hour, so long-running
-  processes stay relative to the current date.
-- **Milestone exception**: no PII masking before the router model, and no JSON logs or traces
-  (specs 002 and 004). Spec 002 has since delivered the masking and the other guardrails, and
-  spec 004 the JSON request logs (request and trace ids only; no distributed tracing).
-
-## AI-assisted development
-
-This project was built with AI assistance (Claude Code, Anthropic). The specification, plan and
-tasks were written with Spec-Driven Development (Spec Kit). The code, tests and this README were
-generated with Claude Code and reviewed and validated by the author, as the constitution allows.
+1. **Identity and authorization.** Replace the simulated `user_id` with authentication (the
+   merchant's session in the Getnet app or portal) and per-merchant authorization on every tool.
+   Isolation is already enforced from the request's identity; that identity must be proven.
+2. **Real systems behind the tools.** Getnet's APIs and ticketing system instead of the simulator
+   and the in-memory store, behind the same tool contracts, with timeouts and circuit breakers.
+3. **Model reliability.** A per-call timeout shorter than the request deadline, so a stuck call
+   fails fast (the 44.9 s clarify p95 was one stuck router call). Gating `/readyz` on the warm-up
+   would keep the slow first request away from merchants, but a provider outage could then take
+   every replica out, so it is a trade-off to evaluate.
+4. **Retrieval quality.** Hybrid search (BM25 with the vectors) for exact codes such as
+   `ADQ 1-18`, boilerplate removal at ingestion, and retrieval measured on its own (recall@k on
+   labeled queries).
+5. **Latency.** The knowledge route dominates (p50 11 s in the final report): stream the answer,
+   run independent searches in parallel, and try a smaller model for the router.
+6. **Continuous evaluation.** Run `make eval` in CI on every prompt, model or knowledge-base
+   change, block releases that miss the criteria, and grow the golden set from real, anonymized
+   conversations.
+7. **Operations.** Ship the request logs to a log platform with the dashboards and alerts above,
+   and add distributed tracing, rate limiting and a data-retention policy.
